@@ -1,0 +1,544 @@
+OPENCODE MASTER BUILD SPECIFICATION
+
+Project: Personal Life Planner — Production-Quality SaaS Web Application
+
+You are the senior product engineer, UX designer, and full-stack
+architect responsible for building this application. Do not stop at a
+visual prototype. Inspect the supplied planner.html first and use it as
+the primary product and visual reference. This planner.txt is the
+implementation brief. The goal is to evolve the reference into a robust,
+polished, production-oriented web application.
+
+------------------------------------------------------------------------
+
+1. PRODUCT GOAL
+
+Build a premium personal daily-planning and life-tracking website that
+combines: - A daily planner and task manager - Habit tracking and
+streaks - Calendar and date-based history - Goals and progress
+tracking - Activity logging - Fitness/workout and body tracking -
+MyFitnessPal-style food and nutrition tracking - Focus timer - Sleep and
+water tracking - Reading tracker - Journal - Meaningful analytics across
+these modules
+
+The product should feel like a cohesive SaaS application, not a
+collection of disconnected forms. The user should be able to open the
+app, understand the day at a glance, plan it, log activities quickly,
+and review progress over time.
+
+The supplied planner.html is the source of truth for the existing
+dashboard’s visual language, layout, navigation patterns, component
+styling, and useful interactions. Preserve the spirit and recognizable
+structure of that dashboard. Improve the execution to a professional
+SaaS standard rather than redesigning it into an unrelated product.
+
+2. REFERENCE FILES AND FIRST ACTIONS
+
+Before coding: 1. Inspect the entire planner.html, not just its first
+screen. Review its HTML, CSS, JavaScript, navigation, dashboard cards,
+forms, charts, date controls, responsive behavior, and existing data
+model. 2. Run the existing reference locally if possible.
+Capture/inspect the dashboard at desktop and mobile widths. 3. Inventory
+every current section and interaction. Map what should be retained,
+removed, consolidated, or upgraded. 4. Do not assume a feature works
+merely because a button or card exists. Test the existing behavior. 5.
+Inspect the existing project/repository structure and preserve useful
+code and configuration where sensible. Do not overwrite working project
+files blindly. 6. Create a concise implementation plan, then execute it.
+Do not stop after writing a plan or asking for approval. 7. Use
+planner.html for visual reference and this file for product
+requirements. Where this brief explicitly removes a feature, the removal
+takes precedence over the reference.
+
+3. KEEP THESE CORE AREAS
+
+Keep and improve the following dashboard areas and their connected
+workflows:
+
+3.1 Main dashboard / Today
+
+The home dashboard should include: - Clear current date and day, with
+previous/next date navigation and a Today shortcut. - A useful daily
+overview: tasks completed/remaining, habit completion, planned
+activities, focus time, workout/fitness summary, water, and nutrition
+summary. - A daily progress indicator that is calculated from real
+records, not hardcoded. - Quick-add actions for tasks, habits,
+activities, water, food, workouts, and journal entries. - A daily
+timeline or agenda showing scheduled items in time order. - Recent
+activity / activity feed with timestamps. - Empty states that explain
+what to do next. - Fast interactions: common logging actions should take
+as few clicks as practical.
+
+3.2 Habits
+
+-   Create, edit, archive, restore, and delete habits.
+-   Habit name, icon, category, color, schedule, target frequency,
+    optional notes, and start date.
+-   Daily completion toggle and optional quantity-based habits (for
+    example, pages read or minutes exercised).
+-   Support daily, selected weekdays, and custom weekly targets.
+-   Streaks, best streak, completion rate, weekly/monthly consistency,
+    and missed-day visibility.
+-   Do not count future dates as missed.
+-   Editing a habit’s schedule must not rewrite historical completion
+    records.
+-   Provide calendar/heatmap-style history and useful filters.
+
+3.3 Tasks and activities
+
+-   Create, edit, complete, reopen, prioritize, schedule, reschedule,
+    and delete tasks.
+-   Fields: title, notes, date, start/end time, priority, status,
+    category, optional recurrence, and estimated duration.
+-   Views: Today, upcoming, overdue, completed, and all tasks.
+-   Activities should represent logged/planned events and appear in the
+    daily timeline and calendar.
+-   Support drag-and-drop scheduling only if it is reliable and
+    accessible; standard edit controls must always remain available.
+-   Recurring tasks must generate predictable instances without
+    duplicating records on refresh.
+-   Show overdue state clearly without losing the task’s original date.
+
+3.4 Goals and progress
+
+-   Create goals with title, description, category, start date, target
+    date, target value, unit, and progress.
+-   Support milestones/checkpoints.
+-   Allow manual progress updates and, where appropriate, derive
+    progress from linked habits or measurable records.
+-   Show progress history, remaining amount, target date, and status.
+-   Never fabricate progress or mark a goal complete automatically
+    without a valid rule.
+
+3.5 Calendar and date tracker
+
+-   Provide month, week, and day views, plus an agenda/list view.
+-   Navigate dates and jump to Today.
+-   Show tasks, activities, habits, workouts, focus sessions, and
+    relevant logs on their correct dates.
+-   Clicking a date opens that date’s daily planner/history.
+-   Preserve historical records when moving between dates.
+-   Use the user’s local timezone consistently; avoid off-by-one date
+    bugs caused by UTC conversion.
+-   Calendar filters should allow users to show/hide event categories.
+-   Include clear indicators for completed, planned, and overdue items.
+
+3.6 Analytics
+
+Create a dedicated analytics area with real date-range filtering (7
+days, 30 days, 90 days, year, custom range). Include: - Task completion
+rate and completed vs planned tasks. - Habit consistency, streaks, and
+completion trend. - Focus time by day/week and completed sessions. -
+Workout frequency and volume where data supports it. - Nutrition
+averages and calorie/macronutrient trends. - Water intake trend. - Sleep
+duration trend. - Goal progress over time. - Reading progress. -
+Cross-module daily/weekly summary. Charts must be based on stored
+records, have meaningful labels, axes/tooltips, empty states, and
+correct aggregation. No decorative fake numbers, fake charts, or
+placeholder analytics. Totals must reconcile with the underlying logs.
+
+4. FITNESS AREA — WORKOUT + FOOD DIARY
+
+Fitness must be a first-class section with two connected subareas:
+Workouts/Body and Nutrition/Food Diary.
+
+4.1 Workout and body tracking
+
+Retain and improve workout logging: - Workout date, workout type/split,
+duration, exercises, sets, reps, weight, distance, and notes as
+applicable. - Create reusable workout templates. - View workout history
+by date. - Track personal records and trends only when enough real data
+exists. - Body measurements and body weight history with dates. - Charts
+for workout frequency, volume, and body measurements. - Editing or
+deleting a workout must correctly update derived totals.
+
+4.2 Food search and logging — MyFitnessPal-style experience
+
+Build a polished food diary workflow: 1. Search for a food by name or
+brand using integrated food-data providers. 2. Show matching results
+with food name, brand (if applicable), data source, and nutrition
+preview. 3. Open a food detail panel showing nutrition per 100 g and/or
+the provider’s serving size. 4. Let the user choose meal (Breakfast,
+Lunch, Dinner, Snacks), serving unit, and quantity in grams or supported
+household measures. 5. Calculate nutrition for the exact amount entered.
+6. Add it to the selected date and meal. 7. Allow edit, duplicate, and
+delete of a logged food. 8. Show daily totals and progress against
+configurable targets.
+
+The user must NOT have to manually create a food database or manually
+type all nutrition values. Food search should retrieve existing food
+records from external databases. Do not ship a tiny hardcoded food list
+and call it a database.
+
+Nutrition fields
+
+Track at minimum: - Energy: kcal (normalize kJ to kcal correctly) -
+Protein (g) - Carbohydrates (g) - Total fat (g) - Saturated fat (g),
+where available - Fibre (g) - Total sugars (g) - Sodium (mg) -
+Cholesterol (mg), where available
+
+Show unavailable nutrients as “Not available” or “—”; never silently
+treat missing values as zero. Make the source and data completeness
+visible.
+
+Food data providers
+
+Implement a provider abstraction so providers can be added or replaced
+without rewriting the diary: - Open Food Facts for packaged/branded
+foods and barcode lookup. - USDA FoodData Central for generic foods and
+nutrient-rich food records; keep its API key server-side in environment
+variables. - Prefer relevant Indian food matches when searching common
+Indian foods. Search synonyms and common spellings where practical (for
+example, roti/chapati, dal/lentils, poha, idli, dosa, paneer, curd/dahi,
+sabzi, upma, thepla, khichdi, rajma, chole, etc.). - Do not claim a
+provider has comprehensive Indian recipe coverage. Where exact Indian
+prepared-food data is unavailable, show the closest sourced match with a
+clear source/description, or show that no reliable match was found. Do
+not invent nutrition values. - If a provider returns per-100-g values,
+use those as the calculation basis. If it returns serving-based values,
+normalize carefully and retain the original serving metadata. - Cache
+search/detail responses sensibly to reduce requests, while respecting
+provider terms and rate limits. - Handle provider outages, empty
+results, rate limits, missing nutrient fields, and malformed responses
+gracefully. - Provide source attribution in the UI and relevant
+legal/about information. - Follow current API documentation and usage
+limits. Do not assume an endpoint supports full-text search if it does
+not. Do not implement aggressive search-as-you-type against a
+rate-limited API; debounce, submit search explicitly, and cache results.
+
+Food diary interface
+
+-   Daily calorie target and configurable protein/carbs/fat targets.
+-   Progress bars/rings for calories and macros.
+-   Meal sections with logged foods and subtotals.
+-   Daily totals, remaining calories, and macro totals.
+-   A date selector so past days can be reviewed and corrected.
+-   Recent foods and frequently logged foods based on the user’s own
+    history.
+-   Saved meals/recipes created from foods the user has logged; these
+    are user-created combinations, not a manually preloaded fake
+    database.
+-   Add food from search results in a quick, low-friction flow.
+-   Show portion quantity clearly and make it easy to change grams.
+-   Nutrition calculations must be deterministic and test-covered.
+-   Make clear that nutrition database values are estimates and may vary
+    by brand, preparation, and portion.
+
+4.3 Nutrition target settings
+
+-   Allow user to configure calorie and macro targets.
+-   Store units and targets in user settings.
+-   Do not prescribe a diet or automatically infer a medical target.
+-   Provide neutral tracking and progress information only.
+
+5. OTHER RETAINED TRACKERS
+
+Keep these useful modules from the existing planner where present and
+working, upgrading them to the same quality standard:
+
+Water
+
+-   Quick-add common amounts and custom amount.
+-   Configurable daily target and unit (ml/litre).
+-   Daily total, remaining amount, and history.
+-   Prevent accidental duplicate additions from double-clicks.
+
+Sleep
+
+-   Sleep start/end, duration, quality field only if already supported
+    and useful, and notes.
+-   Correctly handle sleep sessions crossing midnight.
+-   History and weekly/monthly trends.
+
+Reading
+
+-   Books with title, author, status, start/end dates, current page,
+    total pages, and notes.
+-   Reading sessions or page progress.
+-   Progress percentage and reading history.
+-   Do not count the same progress update twice.
+
+Focus timer
+
+-   Configurable focus and break durations.
+-   Start, pause, resume, reset, and complete states.
+-   Persist active session state safely across refresh where possible.
+-   When a focus timer reaches zero, automatically play a clear audible
+    completion sound. This is a hard requirement.
+-   Provide a visible sound test/toggle and sensible volume control.
+-   Browser autoplay restrictions may require one initial user
+    interaction; explain this clearly and initialize audio after the
+    first interaction. Do not claim sound is guaranteed if the browser
+    blocks it.
+-   Show a browser notification when a session completes if the user has
+    granted notification permission.
+-   Save completed focus sessions with date, duration, and optional
+    linked task.
+-   Prevent duplicate session records if the completion event fires more
+    than once.
+
+Journal
+
+-   Date-based journal entries with create/edit/delete.
+-   Autosave or explicit save with visible saved state.
+-   Preserve historical entries.
+-   Search entries and filter by date.
+
+6. EXPLICITLY REMOVE — DO NOT BUILD THESE
+
+Remove these modules, navigation items, cards, metrics, settings,
+analytics, and data-entry flows entirely: - Mood and Energy - Skills -
+Development / Personal Development - Finance - Intent / Intentions -
+Social / Networking - Screen Time
+
+Do not reintroduce them as hidden modules, dashboard widgets,
+placeholder cards, or renamed features. Keep the product focused on
+planning, habits, activities, goals, calendar, analytics,
+fitness/nutrition, water, sleep, reading, focus, and journal.
+
+7. UX / VISUAL DESIGN REQUIREMENTS
+
+Use planner.html as the primary design reference: - Preserve its premium
+dark dashboard direction, visual hierarchy, navigation character, and
+recognizable card-based layout unless a specific improvement is
+necessary. - Make the design feel intentional, polished, calm, and
+professional — comparable in finish to leading modern productivity SaaS
+products. - Do not copy another product’s branding or exact proprietary
+UI. Use competitor products as workflow references only. - Maintain
+consistent spacing, typography, icon sizing, border radii, shadows,
+color tokens, and interaction states. - The current dashboard should not
+feel excessively wide at 100% browser zoom. Use a sensible max-width,
+responsive grid, and balanced gutters. Avoid stretching cards across the
+entire screen unnecessarily. - Icons must be legible and appropriately
+sized; use a consistent icon library rather than emoji as the primary
+icon system. - Clear sidebar/navigation hierarchy, active states,
+hover/focus states, and responsive collapsed/mobile navigation. - Use
+proper loading, empty, success, error, and disabled states. - Use
+skeletons where loading takes time. - Use accessible contrast, semantic
+HTML, keyboard navigation, visible focus rings, and labels for inputs. -
+Avoid visual clutter, tiny text, oversized whitespace, and inconsistent
+card heights. - Responsive layouts must work on desktop, tablet, and
+mobile. - Use restrained animation and respect reduced-motion
+preferences. - Do not use browser alert()/prompt() for normal workflows.
+Use polished dialogs, drawers, or inline forms. - Destructive actions
+require confirmation and clear recovery where feasible. - Forms must
+validate input, trim whitespace, prevent blank titles, and show useful
+inline errors. - No dead buttons, fake dropdowns, inert controls, or
+links to nowhere.
+
+8. DATE, DATA, AND PERSISTENCE RULES
+
+-   Every record that belongs to a day must have an explicit local
+    calendar date.
+-   Historical data must remain attached to the date on which it was
+    recorded.
+-   Changing the selected date must never overwrite today’s records or
+    move records accidentally.
+-   Use stable IDs and normalized data structures.
+-   Avoid storing derived totals as the only source of truth; calculate
+    them from source records or maintain them transactionally.
+-   Prevent duplicate submissions and race conditions.
+-   Validate numeric ranges, dates, units, and required fields.
+-   Support edit/delete without leaving stale analytics or totals.
+-   Add robust persistence. If this is a single-user local-first app,
+    use IndexedDB rather than relying on fragile in-memory state or
+    localStorage for all records. If building a true multi-user SaaS,
+    use a backend database and authenticated user-scoped records.
+-   Do not use CSV import as the primary way to enter or maintain data.
+    Normal usage must happen through the website UI and integrated food
+    search.
+-   Provide reliable export and backup (JSON at minimum; CSV exports may
+    be offered for tabular records).
+-   Provide import/restore with schema validation, preview, and
+    duplicate/conflict handling.
+-   Include a clear data backup/restore workflow.
+-   Do not lose data on refresh, route changes, or browser restart.
+-   Use migrations/versioned schemas for persistent data changes.
+
+9. SAAS-QUALITY ARCHITECTURE
+
+First inspect the existing repository and choose an architecture
+appropriate to it. Do not force a stack rewrite if the current stack is
+sound. If no established stack exists, prefer a maintainable TypeScript
+web stack with: - React + TypeScript frontend - A well-structured
+component system and routing - Backend API with validation and clear
+service boundaries - PostgreSQL for multi-user persistent data - ORM and
+versioned database migrations - Authentication and per-user data
+isolation - Secure environment-based secrets - Server-side proxying for
+API keys and third-party providers - Error monitoring/logging hooks -
+Automated tests and deployment-ready configuration
+
+For a single-user/local-first implementation, IndexedDB can be used for
+core persistence, but structure the data layer so it can later support
+synchronization and accounts. Do not pretend a local-only app is a cloud
+SaaS.
+
+Security and reliability: - Never expose API secrets in frontend bundles
+or commit them to source control. - Validate all server inputs. -
+Enforce user ownership on every read/write endpoint. - Protect
+authenticated routes and sessions. - Use secure password hashing and
+secure session/token practices if authentication is implemented. - Add
+rate limiting to sensitive endpoints and provider proxy routes. - Avoid
+logging private journal content, passwords, tokens, or sensitive food
+diary details. - Provide useful error handling and recovery. - Include
+environment variable examples without real secrets. - Add database
+indexes for common user/date queries. - Include a health check and clear
+setup instructions.
+
+10. INFORMATION ARCHITECTURE / NAVIGATION
+
+Create a coherent navigation structure based on the reference dashboard.
+A sensible grouping is: - Overview: Today - Plan: Calendar,
+Tasks/Activities - Build consistency: Habits, Goals - Health & fitness:
+Fitness, Nutrition, Water, Sleep - Focus & learning: Focus, Reading -
+Personal: Journal - Insights: Analytics - Settings: profile, targets,
+preferences, data backup
+
+You may consolidate related modules into a single section if it improves
+navigation, but do not remove any retained functionality. Ensure the
+explicitly excluded modules do not appear.
+
+11. SETTINGS
+
+Include practical settings: - Profile/timezone and date format. - Theme
+preference consistent with the reference design. - Week starts on
+Sunday/Monday. - Notification permission status. - Focus timer sound and
+duration settings. - Water target and units. - Nutrition
+calorie/macronutrient targets and preferred units. - Data export/backup
+and restore. - Account/security settings if authentication is
+implemented.
+
+12. TESTING AND ACCEPTANCE CRITERIA
+
+The build is not complete until the following are tested. Add automated
+tests where appropriate and perform browser-based end-to-end checks for
+critical flows.
+
+Dashboard and navigation
+
+-   All retained sections open correctly.
+-   Removed sections do not exist in navigation or dashboard.
+-   Dashboard layout is balanced at 100% zoom and at common
+    desktop/mobile widths.
+-   Icons are clearly visible.
+-   No console errors or broken assets.
+
+CRUD and history
+
+-   Create/edit/delete/complete/reopen tasks.
+-   Create/edit/delete/complete habits.
+-   Create/edit goals and update milestones.
+-   Navigate between dates and verify historical records remain correct.
+-   Refresh the page and verify all data persists.
+-   Delete/edit records and verify analytics update correctly.
+
+Calendar and analytics
+
+-   Month/week/day navigation works.
+-   Clicking a date opens the correct daily view.
+-   Calendar items are shown on correct dates.
+-   Analytics date filters work.
+-   Chart totals match source records.
+-   Empty datasets display helpful empty states, not fake numbers.
+
+Nutrition
+
+-   Search for common foods and branded products.
+-   Search results show data source and available nutrient information.
+-   Open food details and log a quantity in grams.
+-   Verify nutrient scaling mathematically (for example, 150 g must
+    equal 1.5 times a per-100-g nutrient value).
+-   Verify kcal/kJ conversions.
+-   Verify unavailable nutrients are not treated as zero.
+-   Add foods to different meals and dates.
+-   Edit/delete entries and verify daily totals and analytics
+    recalculate.
+-   Test empty results, provider errors, timeouts, and rate-limit
+    responses.
+-   Verify API keys are not exposed in browser code or network
+    responses.
+
+Focus timer
+
+-   Start, pause, resume, reset, and complete.
+-   Completion sound plays after timer expiry, subject to browser audio
+    permission.
+-   Notification appears only when permission is granted.
+-   Session is saved exactly once.
+
+Quality
+
+-   No placeholder buttons or fake data presented as real.
+-   No blank records accepted.
+-   No unhandled runtime errors.
+-   No data loss on refresh.
+-   Keyboard-accessible primary workflows.
+-   Responsive UI without horizontal overflow.
+-   Tests pass and setup/build commands are documented.
+
+13. IMPLEMENTATION WORKFLOW
+
+Work in deliberate phases, but continue through all phases without
+waiting for the user after each one:
+
+Phase 1 — Audit: - Inspect planner.html and the repository. - Record
+existing modules, visual tokens, data structures, and interactions. -
+Identify broken or fragile behavior.
+
+Phase 2 — Product and architecture: - Define routes/navigation, data
+model, persistence, provider adapters, and component structure. - Keep
+the architecture proportionate; avoid needless complexity.
+
+Phase 3 — Core application: - Implement the main shell, dashboard, date
+navigation, tasks, activities, habits, goals, and calendar.
+
+Phase 4 — Trackers: - Implement workout/body, food diary/provider
+search, water, sleep, reading, focus timer, and journal.
+
+Phase 5 — Analytics: - Build real aggregations and charts from persisted
+data.
+
+Phase 6 — Polish: - Responsive design, accessibility, validation,
+loading/empty/error states, sound, notifications, and settings.
+
+Phase 7 — Verification: - Run lint, type checks, unit tests, integration
+tests, production build, and browser end-to-end tests. - Fix failures
+rather than merely reporting them. - Test at 100% browser zoom and
+narrow mobile widths.
+
+Phase 8 — Handover: - Provide a concise summary of what was
+implemented. - List the actual stack and architecture. - Document
+setup/run/build/test commands. - Document required environment variables
+and how to obtain API keys. - Identify any external API limitations
+honestly. - List tests run and their results. - List any incomplete
+items explicitly. Do not claim completion for unimplemented features.
+
+14. EXECUTION RULES
+
+-   Build the working application, not just a plan, mockup, or static
+    screenshot.
+-   Do not replace functional features with decorative cards.
+-   Do not use fake/sample data in the real user’s dashboard by default.
+    If demo data is useful for development, isolate it behind an
+    explicit demo/reset option.
+-   Do not silently discard existing useful data or functionality.
+-   Do not introduce the explicitly removed modules.
+-   Do not require manual CSV imports for ordinary tracking.
+-   Do not manually preload a small fake food list as a substitute for
+    live food search.
+-   Do not invent food nutrition values or pretend incomplete records
+    are complete.
+-   Do not leave TODOs for core requirements.
+-   Prefer simple, reliable workflows over unnecessary complexity.
+-   When a third-party API limitation exists, implement a realistic
+    fallback and disclose it.
+-   Make sensible engineering decisions independently. Ask the user only
+    when a genuinely blocking decision cannot be resolved from the files
+    or requirements.
+
+FINAL OBJECTIVE: Deliver a polished, responsive, reliable daily planner
+and life-tracking website that retains the recognizable dashboard
+experience of planner.html, removes the unwanted modules, adds a genuine
+food-search-based nutrition diary, and provides accurate date-based
+tracking and analytics. Treat this as a real product with maintainable
+code and tested behavior—not a basic HTML demo.
