@@ -6,7 +6,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { TTLCache } from './cache.js';
-import { searchOpenFoodFacts, searchUsda, type ProviderResult } from './providers.js';
+import { detailIndian, searchIndian, searchOpenFoodFacts, searchUsda, type ProviderResult } from './providers.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 8787);
@@ -30,7 +30,7 @@ const limiter = rateLimit({
 app.use('/api/food', limiter);
 
 app.get('/api/health', (_req, res) => {
-  res.json({ ok: true, providers: { openfoodfacts: true, usda: Boolean(USDA_KEY) } });
+  res.json({ ok: true, providers: { indian: true, openfoodfacts: true, usda: Boolean(USDA_KEY) } });
 });
 
 /**
@@ -46,7 +46,10 @@ app.get('/api/food/search', async (req, res) => {
 
   const sources: string[] = [];
   const errors: string[] = [];
-  const tasks: Promise<ProviderResult[]>[] = [searchOpenFoodFacts(q).then((r) => (sources.push('openfoodfacts'), r))];
+  const tasks: Promise<ProviderResult[]>[] = [
+    Promise.resolve(searchIndian(q)).then((r) => (sources.push('indian'), r)),
+    searchOpenFoodFacts(q).then((r) => (sources.push('openfoodfacts'), r)),
+  ];
 
   if (USDA_KEY) {
     tasks.push(
@@ -90,8 +93,11 @@ app.get('/api/food/search', async (req, res) => {
 app.get('/api/food/detail', async (req, res) => {
   const source = String(req.query.source || '');
   const id = String(req.query.id || '').slice(0, 64);
-  if (!id || (source !== 'openfoodfacts' && source !== 'usda')) {
-    return res.status(400).json({ error: 'source must be openfoodfacts|usda and id is required.' });
+  if (!id || (source !== 'openfoodfacts' && source !== 'usda' && source !== 'indian')) {
+    return res.status(400).json({ error: 'source must be openfoodfacts|usda|indian and id is required.' });
+  }
+  if (source === 'indian') {
+    return res.json({ result: detailIndian(id) });
   }
   const key = `${source}:${id}`;
   const cached = detailCache.get(key);

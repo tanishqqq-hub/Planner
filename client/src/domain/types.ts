@@ -170,7 +170,7 @@ export interface Nutrients {
 export interface FoodRef {
   name: string;
   brand?: string;
-  source: 'openfoodfacts' | 'usda' | 'custom';
+  source: 'openfoodfacts' | 'usda' | 'indian' | 'custom';
   source_id: string;
   /** per 100 g basis used for scaling */
   per100: Nutrients;

@@ -1,7 +1,7 @@
 import type { Nutrients } from './nutrientTypes';
 
 export type ProviderResult = {
-  source: 'openfoodfacts' | 'usda';
+  source: 'openfoodfacts' | 'usda' | 'indian';
   source_id: string;
   name: string;
   brand?: string;
@@ -202,4 +202,197 @@ export function scoreMatch(name: string, brand: unknown, query: string): number 
   for (const w of words) if (n.includes(w)) s += 3;
   if (name.length < 40) s += 1;
   return s;
+}
+
+/* ---------------- Local Indian dish tables (vendored CSVs) ----------------
+ * server/data/indian-dishes.csv  - 1015 dishes, Indian Nutrient Databank (INDB) mirror, per 100 g
+ * server/data/katori-dishes.csv  - 63 dishes, Katori dataset (CC BY 4.0, getkatori.com), per 100 g
+ * Served from our own disk: no runtime third-party dependency.
+ */
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const moduleDir = path.dirname(fileURLToPath(import.meta.url));
+
+export const INDIAN_ATTRIBUTION = {
+  indb: 'Indian dish data: Indian Nutrient Databank (INDB) via open mirror',
+  katori: 'Data: Katori Indian food nutrition dataset, getkatori.com/data (CC BY 4.0)',
+};
+
+function parseCsvLine(line: string): string[] {
+  const out: string[] = [];
+  let cur = '';
+  let inQ = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (inQ) {
+      if (ch === '"') {
+        if (line[i + 1] === '"') { cur += '"'; i++; } else inQ = false;
+      } else cur += ch;
+    } else if (ch === '"') inQ = true;
+    else if (ch === ',') { out.push(cur); cur = ''; }
+    else cur += ch;
+  }
+  out.push(cur);
+  return out;
+}
+
+const csvNum = (s: string | undefined): number | null => {
+  if (s == null) return null;
+  const n = Number(s.trim());
+  return Number.isFinite(n) ? n : null;
+};
+
+type IndianRow = {
+  id: string;
+  name: string;
+  lower: string;
+  per100: Nutrients;
+  serving?: { label: string; grams?: number };
+  url?: string;
+};
+
+let indianRows: IndianRow[] | null = null;
+
+function dataDir(): string {
+  // works from tsx (server/src) and compiled (server/dist)
+  return path.resolve(moduleDir, '../data');
+}
+
+function loadIndianRows(): IndianRow[] {
+  if (indianRows) return indianRows;
+  const rows: IndianRow[] = [];
+  const dir = dataDir();
+
+  // --- INDB processed dishes ---
+  const indbPath = path.join(dir, 'indian-dishes.csv');
+  if (fs.existsSync(indbPath)) {
+    const lines = fs.readFileSync(indbPath, 'utf8').split(/\r?\n/).filter(Boolean);
+    for (let i = 1; i < lines.length; i++) {
+      const c = parseCsvLine(lines[i]);
+      const name = (c[0] ?? '').trim();
+      if (!name) continue;
+      const kcal = csvNum(c[1]);
+      const carbs = csvNum(c[2]);
+      const protein = csvNum(c[3]);
+      const fat = csvNum(c[4]);
+      const sugars = csvNum(c[5]);
+      const fiber = csvNum(c[6]);
+      const sodium = csvNum(c[7]);
+      if (kcal == null && protein == null && carbs == null && fat == null) continue;
+      rows.push({
+        id: `indb:${i}`,
+        name,
+        lower: name.toLowerCase(),
+        per100: {
+          kcal,
+          kj: kcal != null ? Math.round(kcal * 4.184 * 10) / 10 : null,
+          protein_g: protein,
+          carbs_g: carbs,
+          fat_g: fat,
+          saturated_fat_g: null,
+          fiber_g: fiber,
+          sugars_g: sugars,
+          sodium_mg: sodium,
+          cholesterol_mg: null,
+        },
+      });
+    }
+  }
+
+  // --- Katori dishes (CC BY 4.0); home preparation preferred over duplicates ---
+  const katoriPath = path.join(dir, 'katori-dishes.csv');
+  if (fs.existsSync(katoriPath)) {
+    const lines = fs.readFileSync(katoriPath, 'utf8').split(/\r?\n/).filter(Boolean);
+    const bySlug = new Map<string, IndianRow>();
+    for (let i = 1; i < lines.length; i++) {
+      const c = parseCsvLine(lines[i]);
+      const name = (c[0] ?? '').trim();
+      const slug = (c[1] ?? '').trim() || String(i);
+      const prep = (c[3] ?? '').trim();
+      const kcal = csvNum(c[11]);
+      const protein = csvNum(c[12]);
+      const carbs = csvNum(c[13]);
+      const fat = csvNum(c[14]);
+      if (!name || kcal == null) continue;
+      const servingLabel = (c[4] ?? '').trim();
+      const servingG = csvNum(c[5]);
+      const row: IndianRow = {
+        id: `katori:${slug}`,
+        name,
+        lower: name.toLowerCase(),
+        per100: {
+          kcal,
+          kj: Math.round(kcal * 4.184 * 10) / 10,
+          protein_g: protein,
+          carbs_g: carbs,
+          fat_g: fat,
+          saturated_fat_g: null,
+          fiber_g: null,
+          sugars_g: null,
+          sodium_mg: null,
+          cholesterol_mg: null,
+        },
+        serving: servingLabel ? { label: servingLabel, grams: servingG ?? undefined } : undefined,
+        url: (c[18] ?? c[17] ?? '').trim() || undefined,
+      };
+      const existing = bySlug.get(slug);
+      if (!existing || prep === 'home') bySlug.set(slug, row);
+    }
+    for (const r of bySlug.values()) rows.push(r);
+  }
+
+  indianRows = rows;
+  return rows;
+}
+
+/** Search the local Indian dish tables. Always succeeds if data files are present. */
+export function searchIndian(query: string): ProviderResult[] {
+  const rows = loadIndianRows();
+  const terms = expandQuery(query).map((t) => t.toLowerCase()).filter((t) => t.length >= 2);
+  if (!terms.length) return [];
+  const hits: { row: IndianRow; score: number }[] = [];
+  for (const row of rows) {
+    let best = 0;
+    for (const t of terms) {
+      if (!row.lower.includes(t)) continue;
+      let s = scoreMatch(row.name, undefined, query);
+      if (row.lower === t) s += 6;
+      else if (row.lower.startsWith(t)) s += 3;
+      if (s > best) best = s;
+    }
+    if (best > 0) hits.push({ row, score: best });
+  }
+  hits.sort((a, b) => b.score - a.score || a.row.name.localeCompare(b.row.name));
+  return hits.slice(0, 10).map(({ row, score }) => ({
+    source: 'indian' as const,
+    source_id: row.id,
+    name: row.name,
+    per100: row.per100,
+    serving: row.serving,
+    url: row.url,
+    score: Math.round(score * 10) / 10,
+  }));
+}
+
+/** Look up a vendored Indian dish by its source_id (for /api/food/detail). */
+export function indianRowCount(): number {
+  return loadIndianRows().length;
+}
+
+export function detailIndian(sourceId: string): ProviderResult | null {
+  const rows = loadIndianRows();
+  const row = rows.find((r) => r.id === sourceId);
+  if (!row) return null;
+  return {
+    source: 'indian',
+    source_id: row.id,
+    name: row.name,
+    per100: row.per100,
+    serving: row.serving,
+    url: row.url,
+    score: 10,
+  };
 }

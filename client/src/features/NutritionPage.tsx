@@ -25,7 +25,7 @@ type SearchState =
   | { status: 'error'; message: string };
 
 interface FoodHit {
-  source: 'openfoodfacts' | 'usda';
+  source: 'openfoodfacts' | 'usda' | 'indian';
   source_id: string;
   name: string;
   brand?: string;
@@ -295,7 +295,7 @@ export function NutritionPage() {
                               {l.nutrients.carbs_g != null ? ` · C ${l.nutrients.carbs_g}g` : ''}
                               {l.nutrients.fat_g != null ? ` · F ${l.nutrients.fat_g}g` : ''}
                               {' · '}
-                              <span className="pill">{l.food.source === 'usda' ? 'USDA' : 'Open Food Facts'}</span>
+                              <span className="pill">{l.food.source === 'usda' ? 'USDA' : l.food.source === 'indian' ? 'Indian tables' : 'Open Food Facts'}</span>
                             </div>
                           </span>
                           <button type="button" className="btn sm" onClick={() => setEditingEntry(l.id)} aria-label="Edit entry">
@@ -476,7 +476,7 @@ export function NutritionPage() {
                         <div className="title">{r.name}</div>
                         <div className="sub">
                           {r.brand ? `${r.brand} · ` : ''}
-                          <span className="pill">{r.source === 'usda' ? 'USDA FoodData Central' : 'Open Food Facts'}</span>
+                          <span className="pill">{r.source === 'usda' ? 'USDA FoodData Central' : r.source === 'indian' ? 'Indian Food Tables' : 'Open Food Facts'}</span>
                         </div>
                         <div className="sub">
                           {r.per100.kcal != null ? `${Math.round(r.per100.kcal)} kcal/100 g` : 'kcal —'}
@@ -602,7 +602,7 @@ function FoodDetailDialog({
           </button>
         </div>
         <div className="row tight">
-          <span className="pill ok">{hit.source === 'usda' ? 'USDA FoodData Central' : 'Open Food Facts'}</span>
+          <span className="pill ok">{hit.source === 'usda' ? 'USDA FoodData Central' : hit.source === 'indian' ? 'Indian Food Tables' : 'Open Food Facts'}</span>
           {hit.serving ? <span className="pill">serving: {hit.serving.label}</span> : null}
           {hit.url ? (
             <a className="pill info" href={hit.url} target="_blank" rel="noreferrer">
