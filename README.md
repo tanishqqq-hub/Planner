@@ -23,43 +23,45 @@ Life Planner brings tasks, habits, goals, wellness tracking, journaling, and pro
 
 ## Screenshots
 
-The screenshots below follow the sequence provided: daily overview, calendar, nutrition, reading, analytics, and sign-in.
+The screenshots below follow the sequence provided: signup or signin , daily overview, calendar, nutrition, reading and analytics.
 
-### 1. Daily overview
+### 1. Sign-in
+
+Create an account or sign in to enable account-backed sync.
+
+<p align="center"><img src="docs/screenshots/06-sign-in.png" alt="Life Planner sign-in screen" width="100%"></p>
+
+
+### 2. Daily overview
 
 Daily progress, agenda, priorities, habits, and wellness summaries in one view.
 
 <p align="center"><img src="docs/screenshots/01-dashboard.png" alt="Life Planner daily dashboard" width="100%"></p>
 
-### 2. Calendar
+### 3. Calendar
 
 Review planned work and activity across the month, with controls for other calendar views.
 
 <p align="center"><img src="docs/screenshots/02-calendar.png" alt="Life Planner calendar month view" width="100%"></p>
 
-### 3. Nutrition
+### 4. Nutrition
 
 Track meal entries and nutrition targets, and search the food database.
 
 <p align="center"><img src="docs/screenshots/03-nutrition.png" alt="Life Planner nutrition tracking and food search" width="100%"></p>
 
-### 4. Reading
+### 5. Reading
 
 Record books and reading sessions, monitor page progress, and see reading streaks.
 
 <p align="center"><img src="docs/screenshots/04-reading.png" alt="Life Planner reading progress" width="100%"></p>
 
-### 5. Analytics
+### 6. Analytics
 
 See a date-range summary of activity and wellness metrics.
 
 <p align="center"><img src="docs/screenshots/05-analytics.png" alt="Life Planner analytics dashboard" width="100%"></p>
 
-### 6. Sign-in
-
-Create an account or sign in to enable account-backed sync.
-
-<p align="center"><img src="docs/screenshots/06-sign-in.png" alt="Life Planner sign-in screen" width="100%"></p>
 
 ## Architecture
 
