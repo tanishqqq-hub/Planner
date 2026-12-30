@@ -94,7 +94,14 @@ export const uid = (): string =>
     : `id-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 
 export function ensureSettings(existing: Settings | null): Settings {
-  if (existing) return { ...DEFAULT_SETTINGS, ...existing, t: 'settings' };
+  if (existing) {
+    // merge in widget keys added in later releases so saved dashboards get new widgets
+    const widgets = [
+      ...existing.widgets,
+      ...DEFAULT_SETTINGS.widgets.filter((w) => !existing.widgets.includes(w)),
+    ];
+    return { ...DEFAULT_SETTINGS, ...existing, widgets, t: 'settings' };
+  }
   return {
     ...DEFAULT_SETTINGS,
     id: 'settings',
