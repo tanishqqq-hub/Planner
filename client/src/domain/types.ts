@@ -278,6 +278,8 @@ export interface Settings extends Base {
   water_target: number;
   water_unit: 'ml' | 'l';
   bottle_size: number;
+  /** workouts per week target for the Today progress bar */
+  workout_week_target?: number;
   sleep_target: number;
   focus_target: number;
   weight_unit: 'kg' | 'lb';
@@ -308,6 +310,7 @@ export const DEFAULT_SETTINGS: Omit<Settings, keyof Base> = {
   water_target: 2500,
   water_unit: 'ml',
   bottle_size: 750,
+  workout_week_target: 3,
   sleep_target: 8,
   focus_target: 4,
   weight_unit: 'kg',

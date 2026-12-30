@@ -278,13 +278,15 @@ export function SettingsPage() {
           <Card title="Targets" icon="target">
             <InlineForm
               rows={[
-                { name: 'water_target', label: 'Water target (ml/day)', type: 'number' },
-                { name: 'sleep_target', label: 'Sleep target (h)', type: 'number' },
+    { name: 'water_target', label: 'Water target (ml/day)', type: 'number' },
+    { name: 'workout_week_target', label: 'Workouts per week', type: 'number' },
+    { name: 'sleep_target', label: 'Sleep target (h)', type: 'number' },
                 { name: 'focus_target', label: 'Focus target (h/day)', type: 'number' },
                 { name: 'weight_unit', label: 'Body unit', type: 'select', options: [{ value: 'kg', label: 'kg' }, { value: 'lb', label: 'lb' }] },
               ]}
               defaults={{
                 water_target: String(settings.water_target),
+                workout_week_target: String(settings.workout_week_target ?? 3),
                 sleep_target: String(settings.sleep_target),
                 focus_target: String(settings.focus_target),
                 weight_unit: settings.weight_unit,
@@ -294,8 +296,10 @@ export function SettingsPage() {
                 const w = Number(v.water_target);
                 const s = Number(v.sleep_target);
                 const f = Number(v.focus_target);
+                const wt = Number(v.workout_week_target);
                 if (!(w > 0 && s > 0 && f > 0)) return toast('Targets must be positive.', 'err');
-                await saveSettings({ water_target: w, sleep_target: s, focus_target: f, weight_unit: (v.weight_unit as 'kg' | 'lb') || settings.weight_unit });
+                if (!Number.isFinite(wt) || wt < 0) return toast('Workouts per week must be 0 or more.', 'err');
+                await saveSettings({ water_target: w, sleep_target: s, focus_target: f, workout_week_target: wt, weight_unit: (v.weight_unit as 'kg' | 'lb') || settings.weight_unit });
                 toast('Targets saved', 'ok');
               }}
             />

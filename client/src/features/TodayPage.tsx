@@ -23,6 +23,7 @@ export function TodayPage() {
   const nav = useNavigate();
   const [clock, setClock] = useState(clockTime());
   const [adding, setAdding] = useState<'task' | 'activity' | 'journal' | 'workout' | 'reading' | null>(null);
+  const [readingPreset, setReadingPreset] = useState<string | null>(null);
   const [waterCustom, setWaterCustom] = useState(false);
 
   useEffect(() => {
@@ -236,22 +237,31 @@ export function TodayPage() {
     </Card>
   );
 
-  const booksInProgress = useMemo(
-    () => books.filter((b) => b.status === 'Reading'),
+  const trackableBooks = useMemo(
+    () =>
+      books
+        .filter((b) => b.status !== 'Completed' && b.status !== 'Abandoned')
+        .sort((a, b) => (a.status === 'Reading' ? 0 : 1) - (b.status === 'Reading' ? 0 : 1)),
     [books],
   );
+  const bookPages = (bookId: string) => allReading.filter((s) => s.book_id === bookId).reduce((n, s) => n + s.pages, 0);
 
   const readingWidget = (
     <Card
       title={`Reading · ${readingToday} pages today`}
       icon="book"
       actions={
-        <button type="button" className="btn sm" onClick={() => nav('/reading')}>
-          Library
-        </button>
+        <>
+          <button type="button" className="btn sm primary" onClick={() => { setReadingPreset(null); setAdding('reading'); }}>
+            <Icon name="plus" /> Log
+          </button>
+          <button type="button" className="btn sm" onClick={() => nav('/reading')}>
+            Library
+          </button>
+        </>
       }
     >
-      {booksInProgress.length === 0 && readingToday === 0 ? (
+      {trackableBooks.length === 0 ? (
         <Empty
           icon="book"
           title="No books in progress"
@@ -263,31 +273,52 @@ export function TodayPage() {
           }
         />
       ) : (
-        <>
-          {booksInProgress.slice(0, 3).map((b) => {
-            const pages = (b.pages_before_logging ?? 0) + allReading.filter((s) => s.book_id === b.id).reduce((n, s) => n + s.pages, 0);
-            const pct = b.total_pages > 0 ? Math.min(100, Math.round((pages / b.total_pages) * 100)) : 0;
-            return (
-              <div key={b.id} style={{ marginBottom: 8 }}>
-                <div className="kv">
-                  <span>{b.title}</span>
-                  <small>
-                    {pages}/{b.total_pages} · {pct}%
-                  </small>
-                </div>
-                <Bar pct={pct} />
+        trackableBooks.map((b) => {
+          const pages = (b.pages_before_logging ?? 0) + bookPages(b.id);
+          const pct = b.total_pages > 0 ? Math.min(100, Math.round((pages / b.total_pages) * 100)) : 0;
+          const last = allReading
+            .filter((s) => s.book_id === b.id)
+            .sort((a, b2) => b2.date.localeCompare(a.date))
+            .slice(0, 3);
+          return (
+            <div key={b.id} style={{ padding: '8px 0', borderBottom: '1px solid var(--line)' }}>
+              <div className="kv">
+                <span style={{ display: 'inline-flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                  <strong>{b.title}</strong>
+                  <span className={`pill ${b.status === 'Reading' ? 'info' : ''}`}>{b.status}</span>
+                </span>
+                <button
+                  type="button"
+                  className="btn sm"
+                  onClick={() => {
+                    setReadingPreset(b.id);
+                    setAdding('reading');
+                  }}
+                >
+                  <Icon name="plus" /> Progress
+                </button>
               </div>
-            );
-          })}
-          <button type="button" className="btn sm" onClick={() => setAdding('reading')}>
-            <Icon name="plus" /> Log reading
-          </button>
-        </>
+              <div className="kv">
+                <span>
+                  {pages} / {b.total_pages} pages
+                </span>
+                <small>
+                  {pct}%{b.author ? ` · ${b.author}` : ''}
+                </small>
+              </div>
+              <Bar pct={pct} />
+              <small className="muted" style={{ display: 'block', marginTop: 4 }}>
+                {last.length ? `Last sessions: ${last.map((s) => `${s.date}: +${s.pages}p`).join(' · ')}` : 'No sessions logged yet.'}
+              </small>
+            </div>
+          );
+        })
       )}
     </Card>
   );
 
   const weekOf = weekStart(date);
+  const weekTarget = settings.workout_week_target ?? 3;
   const weekWorkouts = allWorkouts.filter((w) => cmp(w.date, weekOf) >= 0 && cmp(w.date, date) <= 0);
   const weekMinutes = weekWorkouts.reduce((n, w) => n + (w.duration_min ?? 0), 0);
   const weekBars = [3, 2, 1, 0].map((back) => {
@@ -311,10 +342,19 @@ export function TodayPage() {
         </button>
       }
     >
-      <div className="row" style={{ gap: 14, marginBottom: 8 }}>
-        <span className="pill">{weekWorkouts.length} sessions</span>
-        <span className="pill">{weekMinutes} min</span>
+      <div className="kv">
+        <span>This week</span>
+        <small>
+          {weekWorkouts.length} / {weekTarget} sessions
+        </small>
+      </div>
+      <Bar pct={pctOf(weekWorkouts.length, weekTarget)} tall />
+      <div className="row" style={{ gap: 14, margin: '8px 0' }}>
+        <span className="pill">{weekMinutes} min this week</span>
         <span className="pill">{workouts.length} today</span>
+        <span className="pill">
+          {weekTarget > 0 ? Math.max(0, weekTarget - weekWorkouts.length) : 0} to go
+        </span>
       </div>
       <div className="row" style={{ alignItems: 'flex-end', gap: 6, height: 56, marginBottom: 6 }}>
         {weekBars.map((w) => (
@@ -555,7 +595,11 @@ export function TodayPage() {
         <QuickAddDialog
           kind={adding}
           date={date}
-          onClose={() => setAdding(null)}
+          presetBookId={adding === 'reading' ? (readingPreset ?? undefined) : undefined}
+          onClose={() => {
+            setAdding(null);
+            setReadingPreset(null);
+          }}
           onSaved={(msg) => {
             toast(msg, 'ok');
             setAdding(null);
@@ -617,11 +661,13 @@ function titleFor(r: { t: string; title?: string; date?: string; amount?: number
 function QuickAddDialog({
   kind,
   date,
+  presetBookId,
   onClose,
   onSaved,
 }: {
   kind: 'task' | 'activity' | 'journal' | 'workout' | 'reading';
   date: Ymd;
+  presetBookId?: string;
   onClose: () => void;
   onSaved: (msg: string) => void;
 }) {
@@ -747,7 +793,7 @@ function QuickAddDialog({
       open
       title={`Quick add — ${kind}`}
       fields={fields}
-      initial={{ date }}
+      initial={kind === 'reading' ? { date, book_id: presetBookId ?? '' } : { date }}
       onClose={onClose}
       onSubmit={submit}
     />
