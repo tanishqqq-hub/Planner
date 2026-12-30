@@ -65,40 +65,138 @@ See a date-range summary of activity and wellness metrics.
 
 ## Architecture
 
+Life Planner follows a **local-first, layered architecture** built around a modular React frontend and a Node.js backend. It separates presentation, business logic, data persistence, and external integrations to maintain modularity, reliability, and scalability.
+
+### System Architecture
+
 ```mermaid
-flowchart LR
-  person([User]) --> browser
+flowchart TB
+    USER(["User"])
 
-  subgraph browser[Browser]
-    ui[React and TypeScript SPA]
-    features[Planner feature pages]
-    domain[Domain logic and analytics]
-    local[(IndexedDB<br/>local planner data)]
-    ui --> features
-    features --> domain
-    domain <--> local
-  end
+    subgraph FRONTEND["PRESENTATION LAYER"]
+        direction TB
+        APP["React 18 + TypeScript<br/>Application Shell & Routing"]
+        FEATURES["Feature Modules<br/>Dashboard · Tasks · Calendar<br/>Habits · Goals · Fitness<br/>Nutrition · Reading · Journal · Analytics"]
+        STATE["Application State<br/>Authentication · Sync Status · UI State"]
+        APP --> FEATURES --> STATE
+    end
 
-  ui -->|Same-origin /api requests| api
+    subgraph APPLICATION["APPLICATION & DOMAIN LAYER"]
+        direction TB
+        SERVICES["Application Services<br/>Planner · Habits · Goals · Wellness"]
+        DOMAIN["Domain Logic<br/>Business Rules · Validation<br/>Date Handling · Calculations"]
+        ANALYTICS["Analytics Engine<br/>Progress · Streaks · Trends · Aggregations"]
+        SERVICES --> DOMAIN --> ANALYTICS
+    end
 
-  subgraph service[Node.js service]
-    api[Express API]
-    auth[Authentication<br/>bcrypt and signed HTTP-only cookie]
-    sync[Sync and merge routes]
-    food[Food search and detail routes]
-    cache[In-memory TTL cache<br/>food responses]
-    api --> auth
-    api --> sync
-    api --> food
-    food --> cache
-  end
+    subgraph DATA["LOCAL DATA & SYNC LAYER"]
+        direction TB
+        REPO["Repository Layer"]
+        IDB[("IndexedDB<br/>Local Planner Database")]
+        SYNC["Synchronization Engine<br/>Snapshot Merge · Conflict Resolution<br/>Timestamp Tracking · Deletion Tombstones"]
+        REPO <--> IDB
+        REPO <--> SYNC
+    end
 
-  auth --> db[(Neon PostgreSQL<br/>accounts)]
-  sync --> db2[(Neon PostgreSQL<br/>JSONB records and settings)]
-  food --> off[Open Food Facts]
-  food -. optional USDA_API_KEY .-> usda[USDA FoodData Central]
-  food --> catalog[(Bundled food catalogs)]
+    subgraph BACKEND["BACKEND — MODULAR MONOLITH"]
+        direction TB
+        API["Express REST API"]
+        MIDDLEWARE["Middleware<br/>Authentication · Request Handling"]
+        AUTH["Authentication Module<br/>Signup · Login · Session Management"]
+        SYNCSVC["Cloud Synchronization Module"]
+        FOODSVC["Nutrition Integration Module<br/>Search · Food Details · Caching"]
+
+        API --> MIDDLEWARE
+        MIDDLEWARE --> AUTH
+        MIDDLEWARE --> SYNCSVC
+        MIDDLEWARE --> FOODSVC
+    end
+
+    subgraph CLOUD["CLOUD PERSISTENCE"]
+        direction TB
+        PG[("Neon PostgreSQL")]
+        ACCOUNTS["User Accounts"]
+        RECORDS["Planner Snapshots<br/>JSONB Records"]
+        SETTINGS["User Settings"]
+        PG --- ACCOUNTS
+        PG --- RECORDS
+        PG --- SETTINGS
+    end
+
+    subgraph PROVIDERS["EXTERNAL DATA PROVIDERS"]
+        OFF["Open Food Facts API"]
+        USDA["USDA FoodData Central<br/>(Optional API Key)"]
+        CATALOG["Bundled Food Catalogs"]
+    end
+
+    USER --> APP
+    STATE --> SERVICES
+    ANALYTICS --> REPO
+    REPO <--> SYNC
+    SYNC <-->|"HTTPS / JSON"| API
+
+    AUTH --> ACCOUNTS
+    SYNCSVC --> RECORDS
+    SYNCSVC --> SETTINGS
+
+    FOODSVC --> OFF
+    FOODSVC --> USDA
+    FOODSVC --> CATALOG
+
+    style FRONTEND fill:#eaf2ff,stroke:#4285f4,color:#172554
+    style APPLICATION fill:#eaf8ef,stroke:#34a853,color:#14532d
+    style DATA fill:#fff5e6,stroke:#f59e0b,color:#78350f
+    style BACKEND fill:#f3eaff,stroke:#9333ea,color:#581c87
+    style CLOUD fill:#e6f5ff,stroke:#0284c7,color:#0c4a6e
+    style PROVIDERS fill:#fcecf3,stroke:#ec4899,color:#831843
 ```
+
+### Data Flow
+
+Life Planner uses a local-first data strategy to ensure planner interactions remain responsive without requiring constant network connectivity.
+
+1. **User Interaction:** Users interact with planner modules through the React application.
+2. **Business Logic:** Application services execute domain operations, calculations, and validation.
+3. **Local Persistence:** Planner records are stored in IndexedDB through the repository layer.
+4. **Cloud Synchronization:** Authenticated users synchronize planner snapshots with the backend through REST API endpoints.
+5. **Conflict Resolution:** Synchronization uses record timestamps, snapshot merging, and deletion tombstones to propagate changes across devices.
+6. **Cloud Storage:** Neon PostgreSQL persists account information, planner snapshots, and user settings.
+
+### Synchronization Strategy
+
+| Component | Responsibility |
+|---|---|
+| IndexedDB | Primary local planner persistence |
+| Repository Layer | Abstracts local data access |
+| Sync Engine | Coordinates local and cloud synchronization |
+| Snapshot Merge | Combines planner changes |
+| Timestamps | Helps determine the latest record version |
+| Deletion Tombstones | Propagates deleted records across devices |
+| Neon PostgreSQL | Persistent cloud-backed storage |
+
+### Security & Reliability
+
+- **Password Security:** User passwords are stored as bcrypt hashes.
+- **Session Management:** Authentication uses signed, HTTP-only session cookies.
+- **Server-side Secrets:** Database credentials and external provider API keys remain on the server.
+- **Local-first Availability:** Core planner functionality uses browser-based persistence.
+- **Data Portability:** Users can export and import planner data with validation.
+- **Database Persistence:** Neon PostgreSQL provides cloud-backed account and synchronization storage.
+- **Graceful Provider Handling:** Missing or unavailable nutrition data is represented explicitly rather than treated as zero or an unsuccessful search.
+
+### Architectural Design Principles
+
+| Principle | Implementation |
+|---|---|
+| Local-first | IndexedDB-based persistence |
+| Modular Design | Independent planner feature modules |
+| Separation of Concerns | Presentation, domain, and infrastructure layers |
+| Data Portability | Import and export functionality |
+| Extensibility | Independent nutrition provider integrations |
+| Maintainability | TypeScript, modular services, and repository abstraction |
+| Cross-device Access | Account-backed cloud synchronization |
+
+**Architecture Pattern:** Layered Architecture + Modular Monolith + Local-first Data Synchronization.
 
 ### Data and sync model
 
