@@ -1,49 +1,219 @@
-# Personal Life Planner
+# Life Planner
 
-Local-first life planning SaaS: tasks, habits, goals, calendar, water, sleep, focus timer, journal, reading, fitness, nutrition logging, analytics. Sign in with email/password — data lives in your browser (IndexedDB) and syncs to your account (Postgres) across devices; a small Node proxy handles food-database APIs so API keys never reach the client.
+**A private, local-first workspace for planning your day and building healthier routines.**
 
-## Quick start
+Life Planner brings tasks, habits, goals, wellness tracking, journaling, and progress insights into one responsive application. Your planner works against local browser storage, with optional account-backed synchronization across devices.
 
-```bash
-npm install
-npm run dev        # API on :8787 + web app on :5173
-```
+<p align="center">
+  <a href="https://planner-mijp.onrender.com/"><strong>Open the live app</strong></a>
+  &nbsp;·&nbsp;
+  <a href="#screenshots">View screenshots</a>
+  &nbsp;·&nbsp;
+  <a href="#getting-started">Run locally</a>
+</p>
 
-Open http://localhost:5173
+## What you can do
 
-Environment (root `.env`):
+- **Plan the day:** Capture tasks and activities, review priorities, and navigate a calendar in month, week, day, or agenda views.
+- **Build consistency:** Track habits and goals over time.
+- **Look after your health:** Log workouts, meals, water, and sleep. Nutrition search combines the built-in Indian food catalog with Open Food Facts and, when configured, USDA FoodData Central.
+- **Focus and learn:** Use a focus timer, track reading progress, and keep a personal journal.
+- **Understand progress:** Review trends and summaries across planning, habits, focus, fitness, nutrition, hydration, sleep, reading, and goals.
+- **Keep control of your data:** Start with an empty planner, optionally load sample data from Settings, and export or import planner data with validation.
 
-- `DATABASE_URL` — Postgres (Neon) connection string; enables sign-in + cloud sync.
-- `JWT_SECRET` — long random string signing session cookies (required with `DATABASE_URL`).
-- `USDA_API_KEY` — optional; enables USDA FoodData Central (Open Food Facts is the primary source and needs no key).
+## Screenshots
 
-## Scripts
+The screenshots below follow the sequence provided: daily overview, calendar, nutrition, reading, analytics, and sign-in.
 
-| Command | What it does |
-|---|---|
-| `npm run dev` | Run API + client together |
-| `npm run build` | Typecheck + build client and server |
-| `npm start` | Serve the built app (API also serves `client/dist`) |
-| `npm run typecheck` | `tsc --noEmit` for client and server |
-| `npm run lint` | ESLint (zero warnings allowed) |
-| `npm test` | Vitest unit tests (client domain + server sync merge) |
-| `npm run test:e2e` | Playwright e2e (mocks `/api/food/*`; run `npx playwright install chromium` once) |
-| `npm run verify` | lint + typecheck + unit tests + build |
+### 1. Daily overview
+
+Daily progress, agenda, priorities, habits, and wellness summaries in one view.
+
+<p align="center"><img src="docs/screenshots/01-dashboard.png" alt="Life Planner daily dashboard" width="100%"></p>
+
+### 2. Calendar
+
+Review planned work and activity across the month, with controls for other calendar views.
+
+<p align="center"><img src="docs/screenshots/02-calendar.png" alt="Life Planner calendar month view" width="100%"></p>
+
+### 3. Nutrition
+
+Track meal entries and nutrition targets, and search the food database.
+
+<p align="center"><img src="docs/screenshots/03-nutrition.png" alt="Life Planner nutrition tracking and food search" width="100%"></p>
+
+### 4. Reading
+
+Record books and reading sessions, monitor page progress, and see reading streaks.
+
+<p align="center"><img src="docs/screenshots/04-reading.png" alt="Life Planner reading progress" width="100%"></p>
+
+### 5. Analytics
+
+See a date-range summary of activity and wellness metrics.
+
+<p align="center"><img src="docs/screenshots/05-analytics.png" alt="Life Planner analytics dashboard" width="100%"></p>
+
+### 6. Sign-in
+
+Create an account or sign in to enable account-backed sync.
+
+<p align="center"><img src="docs/screenshots/06-sign-in.png" alt="Life Planner sign-in screen" width="100%"></p>
 
 ## Architecture
 
-- `client/` — React 18 + TypeScript + Vite SPA. React Router (hash-free), design system ported from `planner.html`.
-  - `src/domain/` — pure logic (dates, tasks, habits, goals, nutrition, analytics) — fully unit-tested.
-  - `src/db/` — IndexedDB (`life-planner` v1) via `idb`; serialized write queue; `useSyncExternalStore` hooks.
-  - `src/features/` — one page per module (14 routes).
-- `server/` — Express + tsx. `/api/health`, `/api/food/search`, `/api/food/detail`; TTL cache, rate limiting (120 req/15 min per IP), Indian-synonym query expansion, serves built client in production.
+```mermaid
+flowchart LR
+  person([User]) --> browser
 
-## Design rules baked in
+  subgraph browser[Browser]
+    ui[React and TypeScript SPA]
+    features[Planner feature pages]
+    domain[Domain logic and analytics]
+    local[(IndexedDB<br/>local planner data)]
+    ui --> features
+    features --> domain
+    domain <--> local
+  end
 
-- No `alert`/`prompt`/`confirm` — custom Dialog + toast instead.
-- Focus timer completion plays an audible chime (WebAudio, unlocked on first interaction) and can raise a desktop notification.
-- Empty app by default — demo data is opt-in from Settings.
-- Dates are always local `YYYY-MM-DD` (never `toISOString()` slicing).
-- Nutrition shows `—` / "No reliable match" when data is missing; values are never invented.
-- Export JSON/CSV and import with validation + preview; Settings can reset everything.
-- Provider outages return `503` so the UI says "unavailable", not "no match".
+  ui -->|Same-origin /api requests| api
+
+  subgraph service[Node.js service]
+    api[Express API]
+    auth[Authentication<br/>bcrypt and signed HTTP-only cookie]
+    sync[Sync and merge routes]
+    food[Food search and detail routes]
+    cache[In-memory TTL cache<br/>food responses]
+    api --> auth
+    api --> sync
+    api --> food
+    food --> cache
+  end
+
+  auth --> db[(Neon PostgreSQL<br/>accounts)]
+  sync --> db2[(Neon PostgreSQL<br/>JSONB records and settings)]
+  food --> off[Open Food Facts]
+  food -. optional USDA_API_KEY .-> usda[USDA FoodData Central]
+  food --> catalog[(Bundled food catalogs)]
+```
+
+### Data and sync model
+
+- The client persists planner records in **IndexedDB** and runs domain operations in the browser.
+- After sign-in, client changes are pushed to the API. The sync flow merges snapshots, uses record timestamps to resolve updates, and carries deletion tombstones so deletions can propagate between devices.
+- The deployed app uses **Neon PostgreSQL** for account and sync data. Authentication uses bcrypt password hashes and a signed, HTTP-only session cookie.
+- Food-provider credentials, including the optional USDA key, are configured on the server and are not sent to the browser.
+- Without `DATABASE_URL` and `JWT_SECRET`, account authentication and cloud sync are unavailable. Configure both to use the signed-in application.
+
+## Technology
+
+| Area | Technologies |
+|---|---|
+| Client | React 18, TypeScript, Vite, React Router |
+| Local persistence | IndexedDB via `idb` |
+| API | Node.js, Express, TypeScript |
+| Account and cloud storage | Neon PostgreSQL, `pg`, bcryptjs, JSON Web Tokens |
+| Food data | Bundled catalogs, Open Food Facts, optional USDA FoodData Central |
+| Quality | ESLint, TypeScript, Vitest, Playwright |
+
+## Getting started
+
+### Requirements
+
+- Node.js and npm
+- PostgreSQL for account sign-in and cloud sync
+
+### Install and configure
+
+From the repository root:
+
+```bash
+npm install
+```
+
+Copy `.env.example` to `.env` and set the server-side values. For account sign-in and cloud sync, `DATABASE_URL` should point to your PostgreSQL database (the hosted app uses Neon):
+
+```dotenv
+DATABASE_URL=your-postgresql-connection-string
+JWT_SECRET=use-a-long-random-secret
+USDA_API_KEY=
+```
+
+`DATABASE_URL` and `JWT_SECRET` are required for sign-up, sign-in, and cloud sync. `USDA_API_KEY` is optional; food search uses Open Food Facts and the bundled catalog without it. Keep real credentials out of source control.
+
+### Start the development app
+
+```bash
+npm run dev
+```
+
+Open the Vite client at **http://localhost:5173**. The client proxies `/api` requests to the Express API at **http://localhost:8787**.
+
+## Commands
+
+Run these commands from the repository root:
+
+| Command | Description |
+|---|---|
+| `npm run dev` | Start the API and Vite development server together |
+| `npm run build` | Type-check and build the client and server |
+| `npm start` | Start the production server; it serves `client/dist` when present |
+| `npm run typecheck` | Type-check client and server |
+| `npm run lint` | Run ESLint with warnings treated as errors |
+| `npm test` | Run client and server Vitest suites |
+| `npm run test:e2e` | Run Playwright end-to-end tests |
+| `npm run verify` | Run lint, type-check, unit tests, and production build |
+
+The end-to-end setup starts the client dev server and mocks auth, sync, and food APIs. Install Playwright's Chromium browser if it is not already available:
+
+```bash
+npx playwright install chromium
+npm run test:e2e
+```
+
+## API overview
+
+| Method | Route | Purpose |
+|---|---|---|
+| `GET` | `/api/health` | Report API and provider configuration |
+| `POST` | `/api/auth/signup` | Create an account and session |
+| `POST` | `/api/auth/login` | Sign in |
+| `POST` | `/api/auth/logout` | Clear the session cookie |
+| `GET` | `/api/auth/me` | Return the signed-in account |
+| `GET`, `PUT` | `/api/sync` | Read or merge the authenticated account's planner snapshot |
+| `GET` | `/api/food/search?q=...` | Search food sources |
+| `GET` | `/api/food/detail?source=...&id=...` | Load a food record's nutrition details |
+
+## Deployment
+
+The hosted application is available at **[planner-mijp.onrender.com](https://planner-mijp.onrender.com/)**. Its account authentication and cross-device sync use **Neon PostgreSQL**; passwords are stored as bcrypt hashes, while the session is carried in a signed HTTP-only cookie.
+
+For a Node-based deployment, build with `npm run build` and start with `npm start`. Configure `DATABASE_URL` (the Neon connection string) and `JWT_SECRET` in the hosting provider's environment settings to enable accounts and sync; configure `USDA_API_KEY` only if USDA search is needed. The server uses the platform-provided `PORT` when available.
+
+## Repository layout
+
+```text
+client/
+  src/
+    app/          Application shell, navigation, and date context
+    auth/         Client authentication and sync state
+    db/           IndexedDB store and cloud-sync orchestration
+    domain/       Planner types and business logic
+    features/     Planner pages
+    tests/        Client unit tests
+server/
+  src/            Express API, authentication, sync, and food providers
+  tests/          Server unit tests
+e2e/              Playwright browser tests
+docs/screenshots/ README product screenshots
+```
+
+## Product principles
+
+- Keep planner interactions local-first and responsive.
+- Do not seed demo data unless the user opts in.
+- Use local calendar dates consistently.
+- Represent missing nutrition data as unavailable instead of inventing values.
+- Surface food-provider outages as unavailable results, not as evidence that no match exists.
+- Keep provider secrets on the server.
