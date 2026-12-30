@@ -398,3 +398,13 @@ dialog.frm form > .full { grid-column: 1 / -1; }
 @media (prefers-contrast: more) {
   :root { --line: #4a4e56; --dim: #c3c7cd; }
 }
+
+/* auth */
+.auth-wrap { min-height: calc(100vh - 40px); display: flex; align-items: center; justify-content: center; padding: 24px 12px; }
+.auth-card { width: 100%; max-width: 400px; }
+.auth-brand { display: flex; align-items: center; gap: 8px; color: var(--ac); margin-bottom: 14px; font-size: 15px; }
+.auth-err { color: #ff8a8a; font-size: 13px; margin: 0; }
+
+/* sync error banner */
+.sync-banner { display: flex; align-items: center; gap: 10px; border-color: #8a6d1a; margin-bottom: 12px; font-size: 13px; }
+.sync-banner span:first-child { flex: 1; }

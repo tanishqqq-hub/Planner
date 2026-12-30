@@ -5,8 +5,11 @@ import cors from 'cors';
 import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import cookieParser from 'cookie-parser';
 import { TTLCache } from './cache.js';
 import { detailIndian, searchIndian, searchOpenFoodFacts, searchUsda, type ProviderResult } from './providers.js';
+import { authConfigured, authRouter } from './authRoutes.js';
+import { syncRouter } from './syncRoutes.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 8787);
@@ -15,7 +18,11 @@ const app = express();
 
 app.disable('x-powered-by');
 app.use(cors({ origin: true }));
-app.use(express.json({ limit: '256kb' }));
+app.use(express.json({ limit: '5mb' }));
+app.use(cookieParser());
+
+app.use('/api/auth', authRouter);
+app.use('/api/sync', syncRouter);
 
 const searchCache = new TTLCache<{ results: ProviderResult[]; sources: string[]; partial?: string }>(10 * 60_000, 300);
 const detailCache = new TTLCache<ProviderResult | null>(30 * 60_000, 300);
@@ -30,7 +37,7 @@ const limiter = rateLimit({
 app.use('/api/food', limiter);
 
 app.get('/api/health', (_req, res) => {
-  res.json({ ok: true, providers: { indian: true, openfoodfacts: true, usda: Boolean(USDA_KEY) } });
+  res.json({ ok: true, auth: authConfigured(), providers: { indian: true, openfoodfacts: true, usda: Boolean(USDA_KEY) } });
 });
 
 /**

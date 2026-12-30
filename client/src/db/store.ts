@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { allRecords, deleteRecords, ensureSettings, getDB, getSettings, putRecords, uid } from './idb';
+import { addTombstone, schedulePush } from './sync';
 import type { AnyRecord, RecordType, Settings } from '../domain/types';
 
 interface State {
@@ -97,6 +98,7 @@ export async function saveRecord<T extends AnyRecord>(rec: Partial<T> & { t: Rec
         ? state.records.map((r) => (r.id === full.id ? full : r))
         : [...state.records, full as AnyRecord],
     });
+    schedulePush();
     return full;
   });
 }
@@ -110,21 +112,26 @@ export async function saveMany(recs: (Partial<AnyRecord> & { t: RecordType })[])
     await putRecords(full);
     const ids = new Set(full.map((f) => f.id));
     emit({ records: [...state.records.filter((r) => !ids.has(r.id)), ...full as AnyRecord[]] });
+    schedulePush();
   });
 }
 
 export async function removeRecord(id: string): Promise<void> {
   return enqueue(async () => {
     await deleteRecords([id]);
+    await addTombstone(id);
     emit({ records: state.records.filter((r) => r.id !== id) });
+    schedulePush();
   });
 }
 
 export async function removeMany(ids: string[]): Promise<void> {
   return enqueue(async () => {
     await deleteRecords(ids);
+    for (const id of ids) await addTombstone(id);
     const set = new Set(ids);
     emit({ records: state.records.filter((r) => !set.has(r.id)) });
+    schedulePush();
   });
 }
 
@@ -140,6 +147,7 @@ export async function saveSettings(patch: Partial<Settings>): Promise<void> {
     };
     await putRecords([next]);
     emit({ settings: next });
+    schedulePush();
   });
 }
 
@@ -152,6 +160,7 @@ export async function replaceAll(records: AnyRecord[], settings: Settings): Prom
     for (const r of records) await tx.store.put(r);
     await tx.done;
     emit({ records, settings });
+    schedulePush();
   });
 }
 

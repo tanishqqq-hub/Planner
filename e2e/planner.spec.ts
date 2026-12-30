@@ -20,6 +20,15 @@ test.beforeEach(async ({ page }) => {
   await page.route('**/api/food/**', (route) =>
     route.fulfill({ json: foodPayload }),
   );
+  // Mock auth + sync so the signed-in shell renders without a backend.
+  await page.route('**/api/auth/**', (route) =>
+    route.fulfill({ json: { email: 'e2e@example.com' } }),
+  );
+  await page.route('**/api/sync', (route) =>
+    route.request().method() === 'PUT'
+      ? route.fulfill({ json: { ok: true, records: 0, deleted: 0 } })
+      : route.fulfill({ json: { records: [], deleted: [], settings: null } }),
+  );
 });
 
 test('app loads with sidebar navigation and no default demo data', async ({ page }) => {

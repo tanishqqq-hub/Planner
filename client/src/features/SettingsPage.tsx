@@ -4,6 +4,8 @@ import { Card, useConfirm, useToast } from '../components/ui';
 import { Icon } from '../components/Icon';
 import { today } from '../domain/dates';
 import { replaceAll, saveSettings, uid, useRecords, useSettings } from '../db/store';
+import { addTombstone } from '../db/sync';
+import { logout, useAuth } from '../auth/authStore';
 import { getDB, getSettings, allRecords } from '../db/idb';
 import type { Settings } from '../domain/types';
 import type { AnyRecord, Habit, Task } from '../domain/types';
@@ -71,6 +73,7 @@ function InlineForm({
 export function SettingsPage() {
   const settings = useSettings();
   const records = useRecords();
+  const { user } = useAuth();
   const { toast } = useToast();
   const { confirm, confirmEl } = useConfirm();
   const fileRef = useRef<HTMLInputElement>(null);
@@ -205,6 +208,8 @@ export function SettingsPage() {
 
   const resetAll = async () => {
     if (!(await confirm('Erase ALL planner data and start fresh? This cannot be undone.', 'Erase everything'))) return;
+    // tombstone everything so the wipe also propagates to your account
+    for (const r of records) await addTombstone(r.id);
     await replaceAll([], settings);
     toast('All records erased', 'ok');
   };
@@ -216,6 +221,26 @@ export function SettingsPage() {
       <PageHeader title="Settings" />
       <div className="dash">
         <div className="dash-col">
+          <Card title="Account" icon="inbox">
+            <div className="kv">
+              <span>Signed in as</span>
+              <small>{user?.email ?? '—'}</small>
+            </div>
+            <p className="muted" style={{ fontSize: 12, margin: '6px 0 10px' }}>
+              Your planner syncs to this account on every device you sign in from.
+            </p>
+            <button
+              type="button"
+              className="btn"
+              onClick={async () => {
+                if (!(await confirm('Sign out on this device? Your data stays safe in your account.', 'Sign out'))) return;
+                await logout();
+              }}
+            >
+              Sign out
+            </button>
+          </Card>
+
           <Card title="Profile & display" icon="gear">
             <InlineForm
               rows={[

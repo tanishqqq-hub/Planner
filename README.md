@@ -1,6 +1,6 @@
 # Personal Life Planner
 
-Local-first life planning SaaS: tasks, habits, goals, calendar, water, sleep, focus timer, journal, reading, fitness, nutrition logging, analytics. Data lives in your browser (IndexedDB); a small Node proxy handles food-database APIs so API keys never reach the client.
+Local-first life planning SaaS: tasks, habits, goals, calendar, water, sleep, focus timer, journal, reading, fitness, nutrition logging, analytics. Sign in with email/password — data lives in your browser (IndexedDB) and syncs to your account (Postgres) across devices; a small Node proxy handles food-database APIs so API keys never reach the client.
 
 ## Quick start
 
@@ -11,7 +11,11 @@ npm run dev        # API on :8787 + web app on :5173
 
 Open http://localhost:5173
 
-Optional: put `USDA_API_KEY=...` in a root `.env` to enable USDA FoodData Central (Open Food Facts is the primary source and needs no key).
+Environment (root `.env`):
+
+- `DATABASE_URL` — Postgres (Neon) connection string; enables sign-in + cloud sync.
+- `JWT_SECRET` — long random string signing session cookies (required with `DATABASE_URL`).
+- `USDA_API_KEY` — optional; enables USDA FoodData Central (Open Food Facts is the primary source and needs no key).
 
 ## Scripts
 
@@ -22,7 +26,7 @@ Optional: put `USDA_API_KEY=...` in a root `.env` to enable USDA FoodData Centra
 | `npm start` | Serve the built app (API also serves `client/dist`) |
 | `npm run typecheck` | `tsc --noEmit` for client and server |
 | `npm run lint` | ESLint (zero warnings allowed) |
-| `npm test` | Vitest unit tests (domain logic) |
+| `npm test` | Vitest unit tests (client domain + server sync merge) |
 | `npm run test:e2e` | Playwright e2e (mocks `/api/food/*`; run `npx playwright install chromium` once) |
 | `npm run verify` | lint + typecheck + unit tests + build |
 
