@@ -5,14 +5,14 @@ import { Bar, Card, Empty, Ring, useConfirm, useToast } from '../components/ui';
 import { Icon } from '../components/Icon';
 import { RecordForm, type FormValues } from '../components/RecordForm';
 import { useDate } from '../app/dateCtx';
-import { clockTime, dateLabel, dayLabel, today, type Ymd } from '../domain/dates';
+import { add, clockTime, cmp, dateLabel, dayLabel, today, weekStart, type Ymd } from '../domain/dates';
 import { buildAgenda, byPriority, completionStats, isDone, isOverdue, tasksForDate, upcomingTasks } from '../domain/tasks';
 import { habitsForDate, isDoneOn, logValue, nextLogValue, streak } from '../domain/habits';
 import { goalProgress, goalStatus } from '../domain/goals';
 import { pctOf, totalsFor } from '../domain/nutrition';
 import { dayScore } from '../domain/analytics';
 import { saveRecord, uid, useRecords, useSettings } from '../db/store';
-import type { Activity, FoodLog, Habit, Journal, Task, Water, Workout } from '../domain/types';
+import type { Activity, Book, FoodLog, Habit, Journal, ReadingSession, Task, Water, Workout } from '../domain/types';
 
 export function TodayPage() {
   const { date, goToday } = useDate();
@@ -22,7 +22,7 @@ export function TodayPage() {
   const { confirmEl } = useConfirm();
   const nav = useNavigate();
   const [clock, setClock] = useState(clockTime());
-  const [adding, setAdding] = useState<'task' | 'activity' | 'journal' | 'workout' | null>(null);
+  const [adding, setAdding] = useState<'task' | 'activity' | 'journal' | 'workout' | 'reading' | null>(null);
   const [waterCustom, setWaterCustom] = useState(false);
 
   useEffect(() => {
@@ -36,6 +36,10 @@ export function TodayPage() {
   const waters = useMemo(() => records.filter((r): r is Water => r.t === 'water' && r.date === date), [records, date]);
   const foods = useMemo(() => records.filter((r): r is FoodLog => r.t === 'food_log' && r.date === date), [records, date]);
   const workouts = useMemo(() => records.filter((r): r is Workout => r.t === 'workout' && r.date === date), [records, date]);
+  const allWorkouts = useMemo(() => records.filter((r): r is Workout => r.t === 'workout'), [records]);
+  const allReading = useMemo(() => records.filter((r): r is ReadingSession => r.t === 'reading_session'), [records]);
+  const books = useMemo(() => records.filter((r): r is Book => r.t === 'book'), [records]);
+  const readingToday = useMemo(() => allReading.filter((s) => s.date === date).reduce((n, s) => n + s.pages, 0), [allReading, date]);
   const focusMin = useMemo(
     () => records.filter((r): r is import('../domain/types').FocusSession => r.t === 'focus_session' && r.date === date && r.kind === 'Focus').reduce((n, r) => n + r.minutes, 0),
     [records, date],
@@ -232,6 +236,123 @@ export function TodayPage() {
     </Card>
   );
 
+  const booksInProgress = useMemo(
+    () => books.filter((b) => b.status === 'Reading'),
+    [books],
+  );
+
+  const readingWidget = (
+    <Card
+      title={`Reading · ${readingToday} pages today`}
+      icon="book"
+      actions={
+        <button type="button" className="btn sm" onClick={() => nav('/reading')}>
+          Library
+        </button>
+      }
+    >
+      {booksInProgress.length === 0 && readingToday === 0 ? (
+        <Empty
+          icon="book"
+          title="No books in progress"
+          hint="Add a book, then log pages as you read."
+          action={
+            <button type="button" className="btn primary sm" onClick={() => nav('/reading')}>
+              Open reading
+            </button>
+          }
+        />
+      ) : (
+        <>
+          {booksInProgress.slice(0, 3).map((b) => {
+            const pages = (b.pages_before_logging ?? 0) + allReading.filter((s) => s.book_id === b.id).reduce((n, s) => n + s.pages, 0);
+            const pct = b.total_pages > 0 ? Math.min(100, Math.round((pages / b.total_pages) * 100)) : 0;
+            return (
+              <div key={b.id} style={{ marginBottom: 8 }}>
+                <div className="kv">
+                  <span>{b.title}</span>
+                  <small>
+                    {pages}/{b.total_pages} · {pct}%
+                  </small>
+                </div>
+                <Bar pct={pct} />
+              </div>
+            );
+          })}
+          <button type="button" className="btn sm" onClick={() => setAdding('reading')}>
+            <Icon name="plus" /> Log reading
+          </button>
+        </>
+      )}
+    </Card>
+  );
+
+  const weekOf = weekStart(date);
+  const weekWorkouts = allWorkouts.filter((w) => cmp(w.date, weekOf) >= 0 && cmp(w.date, date) <= 0);
+  const weekMinutes = weekWorkouts.reduce((n, w) => n + (w.duration_min ?? 0), 0);
+  const weekBars = [3, 2, 1, 0].map((back) => {
+    const ws = add(weekOf, -7 * back);
+    const we = add(ws, 6);
+    const n = allWorkouts.filter((w) => cmp(w.date, ws) >= 0 && cmp(w.date, we) <= 0).length;
+    return { ws, n };
+  });
+  const maxWeek = Math.max(1, ...weekBars.map((w) => w.n));
+  const recentWorkouts = [...allWorkouts]
+    .sort((a, b) => cmp(b.date, a.date) || b.updated_at - a.updated_at)
+    .slice(0, 4);
+
+  const workoutsWidget = (
+    <Card
+      title={`Workouts · ${weekWorkouts.length} this week`}
+      icon="dumbbell"
+      actions={
+        <button type="button" className="btn sm" onClick={() => setAdding('workout')}>
+          Log
+        </button>
+      }
+    >
+      <div className="row" style={{ gap: 14, marginBottom: 8 }}>
+        <span className="pill">{weekWorkouts.length} sessions</span>
+        <span className="pill">{weekMinutes} min</span>
+        <span className="pill">{workouts.length} today</span>
+      </div>
+      <div className="row" style={{ alignItems: 'flex-end', gap: 6, height: 56, marginBottom: 6 }}>
+        {weekBars.map((w) => (
+          <div key={w.ws} style={{ flex: 1, textAlign: 'center' }} title={`Week of ${dateLabel(w.ws)}`}>
+            <div
+              style={{
+                height: Math.max(4, Math.round((w.n / maxWeek) * 44)),
+                background: w.n ? 'var(--ac)' : 'var(--line)',
+                borderRadius: 3,
+              }}
+            />
+            <small className="muted">{w.n}</small>
+          </div>
+        ))}
+      </div>
+      <small className="muted">Sessions per week — last 4 weeks</small>
+      {recentWorkouts.length === 0 ? (
+        <small style={{ display: 'block', marginTop: 8 }}>No workouts logged yet.</small>
+      ) : (
+        <div style={{ marginTop: 8 }}>
+          {recentWorkouts.map((w) => (
+            <div key={w.id} className="kv" style={{ padding: '3px 0', borderBottom: '1px solid var(--line)' }}>
+              <span>
+                {w.title} <span className="pill">{w.type}</span>
+              </span>
+              <small>
+                {w.date} {w.duration_min ? `· ${w.duration_min} min` : ''}
+              </small>
+            </div>
+          ))}
+        </div>
+      )}
+      <button type="button" className="btn sm" onClick={() => nav('/fitness')} style={{ marginTop: 6 }}>
+        Fitness
+      </button>
+    </Card>
+  );
+
   const goalsWidget = (
     <Card
       title="Active goals"
@@ -395,6 +516,9 @@ export function TodayPage() {
         <button type="button" className="btn" onClick={() => setAdding('workout')}>
           <Icon name="dumbbell" /> Workout
         </button>
+        <button type="button" className="btn" onClick={() => setAdding('reading')}>
+          <Icon name="book" /> Reading
+        </button>
         <button type="button" className="btn" onClick={() => setAdding('journal')}>
           <Icon name="pen" /> Journal
         </button>
@@ -414,9 +538,11 @@ export function TodayPage() {
           {widget('agenda', agendaWidget)}
           {widget('priorities', prioritiesWidget)}
           {widget('habits', habitsWidget)}
+          {widget('reading', readingWidget)}
         </div>
         <div className="dash-col">
           {widget('summary', summaryWidget)}
+          {widget('workouts', workoutsWidget)}
           {widget('water', waterWidget)}
           {widget('nutrition', nutritionWidget)}
           {widget('goals', goalsWidget)}
@@ -494,13 +620,39 @@ function QuickAddDialog({
   onClose,
   onSaved,
 }: {
-  kind: 'task' | 'activity' | 'journal' | 'workout';
+  kind: 'task' | 'activity' | 'journal' | 'workout' | 'reading';
   date: Ymd;
   onClose: () => void;
   onSaved: (msg: string) => void;
 }) {
+  const records = useRecords();
+  const books = useMemo(
+    () => records.filter((r): r is Book => r.t === 'book' && r.status !== 'Completed' && r.status !== 'Abandoned'),
+    [records],
+  );
+
   const submit = async (v: FormValues) => {
     const title = (v.title ?? '').trim();
+    if (kind === 'reading') {
+      const bookId = (v.book_id ?? '').trim();
+      const pages = Number(v.pages);
+      const minutes = v.minutes ? Number(v.minutes) : undefined;
+      if (!bookId) throw new Error('Choose a book — add one in Reading first if your library is empty.');
+      if (!Number.isFinite(pages) || pages <= 0) throw new Error('Pages read must be a positive number.');
+      if (minutes !== undefined && (!Number.isFinite(minutes) || minutes < 0)) throw new Error('Minutes cannot be negative.');
+      await saveRecord({
+        id: uid(),
+        t: 'reading_session',
+        date,
+        book_id: bookId,
+        pages,
+        minutes,
+        created_at: 0,
+        updated_at: 0,
+      } as ReadingSession);
+      onSaved('Reading logged');
+      return;
+    }
     if (kind === 'journal') {
       const entry = (v.entry ?? '').trim();
       if (!entry) throw new Error('Journal entry cannot be blank.');
@@ -562,6 +714,19 @@ function QuickAddDialog({
   const fields =
     kind === 'journal'
       ? [{ name: 'entry', label: 'Entry', type: 'textarea' as const, required: true, full: true, placeholder: 'What’s on your mind?' }]
+      : kind === 'reading'
+        ? [
+            {
+              name: 'book_id',
+              label: 'Book',
+              type: 'select' as const,
+              required: true,
+              options: books.map((b) => ({ value: b.id, label: b.title })),
+              hint: books.length ? undefined : 'No books yet — add one in the Reading page first.',
+            },
+            { name: 'pages', label: 'Pages read', type: 'number' as const, required: true, min: 1 },
+            { name: 'minutes', label: 'Minutes', type: 'number' as const, min: 0 },
+          ]
       : kind === 'workout'
         ? [
             { name: 'title', label: 'Workout name', required: true, full: true, placeholder: 'e.g. Push day' },

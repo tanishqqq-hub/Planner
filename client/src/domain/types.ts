@@ -314,7 +314,7 @@ export const DEFAULT_SETTINGS: Omit<Settings, keyof Base> = {
   nutrition: { kcal: 2000, protein_g: 120, carbs_g: 250, fat_g: 65 },
   focus: { focus_min: 25, break_min: 5, volume: 0.7, sound: true },
   notify: false,
-  widgets: ['progress', 'agenda', 'priorities', 'habits', 'goals', 'upcoming', 'water', 'nutrition', 'feed'],
+  widgets: ['progress', 'agenda', 'priorities', 'habits', 'reading', 'goals', 'workouts', 'upcoming', 'water', 'nutrition', 'feed'],
   hidden_widgets: [],
   score_weights: { tasks: 3, habits: 3, water: 2, focus: 2, sleep: 2 },
 };
