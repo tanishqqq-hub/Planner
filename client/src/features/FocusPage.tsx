@@ -12,9 +12,12 @@ type Phase = 'idle' | 'running' | 'paused' | 'break';
 
 interface ActiveTimer {
   kind: 'Focus' | 'Break';
-  remaining: number; // seconds left (source of truth while paused)
+  /** absent = countdown (backward compat with previously stored timers) */
+  mode?: 'countdown' | 'stopwatch';
+  remaining: number; // countdown: seconds left · stopwatch: seconds elapsed so far
   startedAt: number; // wall-clock ms when current run segment started
-  duration: number; // total seconds of the current run segment
+  duration: number; // countdown: total seconds of the current run segment · stopwatch: 0
+  base?: number; // stopwatch: accumulated seconds before the current run segment
   paused?: boolean;
   task_id?: string;
 }
@@ -27,6 +30,7 @@ function loadTimer(): ActiveTimer | null {
     if (typeof t.duration !== 'number' || typeof t.startedAt !== 'number') return null;
     if (t.paused) return { ...t, remaining: Math.max(0, t.remaining ?? 0) };
     const elapsed = Math.floor((Date.now() - t.startedAt) / 1000);
+    if (t.mode === 'stopwatch') return { ...t, remaining: Math.max(0, (t.base ?? 0) + elapsed) };
     return { ...t, remaining: Math.max(0, t.duration - elapsed) };
   } catch {
     return null;
@@ -84,8 +88,11 @@ export function playChime(volume = 0.7): { ok: boolean; reason?: string } {
 }
 
 function fmt(sec: number): string {
-  const m = Math.floor(sec / 60);
-  const s = sec % 60;
+  const total = Math.max(0, Math.floor(sec));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  if (h > 0) return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
   return `${m}:${String(s).padStart(2, '0')}`;
 }
 
@@ -100,6 +107,7 @@ export function FocusPage() {
   const [customOpen, setCustomOpen] = useState(false);
   const [linkTask, setLinkTask] = useState<string>('');
   const [soundState, setSoundState] = useState<string>('');
+  const [mode, setMode] = useState<'countdown' | 'stopwatch'>('countdown');
   const finishingRef = useRef(false);
   const [focusMin, setFocusMin] = useState(String(settings.focus.focus_min));
   const [breakMin, setBreakMin] = useState(String(settings.focus.break_min));
@@ -119,6 +127,11 @@ export function FocusPage() {
       setActive((a) => {
         if (!a) return a;
         const elapsed = Math.floor((Date.now() - a.startedAt) / 1000);
+        if (a.mode === 'stopwatch') {
+          const next = { ...a, remaining: Math.max(0, (a.base ?? 0) + elapsed) };
+          persistTimer(next);
+          return next;
+        }
         const remaining = Math.max(0, a.duration - elapsed);
         const next = { ...a, remaining };
         persistTimer(next);
@@ -130,7 +143,7 @@ export function FocusPage() {
       });
     }, 500);
     return () => clearInterval(iv);
-  }, [phase, active?.startedAt, active?.duration, persistTimer]);
+  }, [phase, active?.startedAt, active?.duration, active?.base, persistTimer]);
 
   // completion handler (kept in ref so it can fire once even if effect re-runs)
   const completeRef = useRef<(t: ActiveTimer) => void>(() => {});
@@ -151,34 +164,41 @@ export function FocusPage() {
         /* notification failed — non-fatal */
       }
     }
+    let note = t.kind === 'Focus' ? 'Session complete — nice work' : 'Break finished';
+    let noteKind: 'ok' | 'info' = 'ok';
     if (t.kind === 'Focus') {
-      const dedupe_key = `focus-${t.startedAt}`;
-      const exists = sessions.some((s) => s.dedupe_key === dedupe_key);
-      if (!exists) {
-        void saveRecord({
-          id: uid(),
-          t: 'focus_session',
-          date: today(),
-          minutes: Math.round(t.duration / 60),
-          kind: 'Focus',
-          task_id: t.task_id,
-          completed_at: Date.now(),
-          dedupe_key,
-          created_at: 0,
-          updated_at: 0,
-        } as FocusSession).then(() => toast('Focus session saved', 'ok'));
+      if (t.duration >= 60) {
+        const dedupe_key = `focus-${t.startedAt}`;
+        const exists = sessions.some((s) => s.dedupe_key === dedupe_key);
+        if (!exists) {
+          void saveRecord({
+            id: uid(),
+            t: 'focus_session',
+            date: today(),
+            minutes: Math.round(t.duration / 60),
+            kind: 'Focus',
+            task_id: t.task_id,
+            completed_at: Date.now(),
+            dedupe_key,
+            created_at: 0,
+            updated_at: 0,
+          } as FocusSession).then(() => toast('Focus session saved', 'ok'));
+        }
+      } else {
+        note = 'Session under a minute — not logged';
+        noteKind = 'info';
       }
     }
     persistTimer(null);
     setActive(null);
-    setPhase(t.kind === 'Focus' ? 'idle' : 'idle');
+    setPhase('idle');
     finishingRef.current = false;
-    toast(t.kind === 'Focus' ? 'Session complete — nice work' : 'Break finished', 'ok');
+    toast(note, noteKind);
   };
 
   // reload-safe: if timer hit zero while away, complete on load
   useEffect(() => {
-    if (active && active.remaining === 0 && phase === 'running') {
+    if (active && active.remaining === 0 && phase === 'running' && active.mode !== 'stopwatch') {
       completeRef.current(active);
     }
   }, []);
@@ -199,9 +219,69 @@ export function FocusPage() {
     setSoundState('');
   };
 
+  const startStopwatch = () => {
+    unlockAudio();
+    const t: ActiveTimer = {
+      kind: 'Focus',
+      mode: 'stopwatch',
+      duration: 0,
+      base: 0,
+      remaining: 0,
+      startedAt: Date.now(),
+      task_id: linkTask || undefined,
+    };
+    setActive(t);
+    setPhase('running');
+    persistTimer(t);
+    setSoundState('');
+  };
+
+  const stopwatchElapsed = (t: ActiveTimer): number =>
+    t.paused ? t.remaining : (t.base ?? 0) + Math.floor((Date.now() - t.startedAt) / 1000);
+
+  /** Stop the stopwatch and log whatever time accumulated (≥ 1 min). */
+  const finishStopwatch = () => {
+    if (!active || active.mode !== 'stopwatch') return;
+    const elapsed = stopwatchElapsed(active);
+    const startedAt = active.startedAt;
+    const task_id = active.task_id;
+    persistTimer(null);
+    setActive(null);
+    setPhase('idle');
+    if (elapsed < 60) {
+      toast('Stopped under a minute — nothing logged', 'info');
+      return;
+    }
+    const minutes = Math.max(1, Math.round(elapsed / 60));
+    void saveRecord({
+      id: uid(),
+      t: 'focus_session',
+      date: today(),
+      minutes,
+      kind: 'Focus',
+      task_id,
+      completed_at: Date.now(),
+      dedupe_key: `focus-${startedAt}`,
+      created_at: 0,
+      updated_at: 0,
+    } as FocusSession).then(() => toast(`${minutes} min saved`, 'ok'));
+  };
+
+  const discardStopwatch = async () => {
+    if (!(await confirm('Discard this stopwatch time? Nothing will be logged.', 'Discard'))) return;
+    persistTimer(null);
+    setActive(null);
+    setPhase('idle');
+    toast('Stopwatch discarded — no session recorded', 'info');
+  };
+
   const pause = () => {
     if (!active) return;
-    const frozen: ActiveTimer = { ...active, paused: true, remaining: active.remaining };
+    let remaining = active.remaining;
+    if (active.mode === 'stopwatch' && !active.paused) {
+      remaining = (active.base ?? 0) + Math.floor((Date.now() - active.startedAt) / 1000);
+    }
+    const frozen: ActiveTimer = { ...active, paused: true, remaining };
     setActive(frozen);
     setPhase('paused');
     persistTimer(frozen);
@@ -209,19 +289,51 @@ export function FocusPage() {
 
   const resume = () => {
     if (!active) return;
-    const t: ActiveTimer = {
-      ...active,
-      paused: false,
-      duration: active.remaining,
-      startedAt: Date.now(),
-      remaining: active.remaining,
-    };
+    const t: ActiveTimer =
+      active.mode === 'stopwatch'
+        ? { ...active, paused: false, base: active.remaining, startedAt: Date.now(), remaining: active.remaining }
+        : {
+            ...active,
+            paused: false,
+            duration: active.remaining,
+            startedAt: Date.now(),
+            remaining: active.remaining,
+          };
     setActive(t);
     setPhase('running');
     persistTimer(t);
   };
 
-  const reset = () => {
+  const reset = async () => {
+    if (active && active.mode !== 'stopwatch' && active.kind === 'Focus') {
+      const elapsedSec = Math.max(0, active.duration - active.remaining);
+      const mins = Math.round(elapsedSec / 60);
+      if (elapsedSec >= 60) {
+        const startedAt = active.startedAt;
+        const task_id = active.task_id;
+        const log = await confirm(`Log ${mins} minute${mins === 1 ? '' : 's'} of focus time before cancelling?`, 'Log it');
+        persistTimer(null);
+        setActive(null);
+        setPhase('idle');
+        if (log) {
+          void saveRecord({
+            id: uid(),
+            t: 'focus_session',
+            date: today(),
+            minutes: mins,
+            kind: 'Focus',
+            task_id,
+            completed_at: Date.now(),
+            dedupe_key: `focus-${startedAt}`,
+            created_at: 0,
+            updated_at: 0,
+          } as FocusSession).then(() => toast(`${mins} min logged`, 'ok'));
+        } else {
+          toast('Timer reset — no session recorded', 'info');
+        }
+        return;
+      }
+    }
     setActive(null);
     setPhase('idle');
     persistTimer(null);
@@ -262,44 +374,118 @@ export function FocusPage() {
       <PageHeader title="Focus" showDate />
       <div className="dash">
         <div className="dash-col">
-          <Card title={phase === 'idle' ? 'Focus timer' : phase === 'paused' ? 'Paused' : active?.kind === 'Break' ? 'Break' : 'Focusing'} icon="clock">
+          <Card
+            title={
+              phase === 'idle' || !active
+                ? 'Focus timer'
+                : active.mode === 'stopwatch'
+                  ? phase === 'paused'
+                    ? 'Stopwatch — paused'
+                    : 'Stopwatch'
+                  : phase === 'paused'
+                    ? 'Paused'
+                    : active.kind === 'Break'
+                      ? 'Break'
+                      : 'Focusing'
+            }
+            icon="clock"
+          >
             <div className="timer-face" aria-live="polite" aria-atomic="true">
-              {active ? fmt(phase === 'paused' ? active.remaining : Math.max(0, active.remaining)) : fmt(settings.focus.focus_min * 60)}
+              {active ? fmt(Math.max(0, active.remaining)) : fmt(settings.focus.focus_min * 60)}
             </div>
-            {active ? <Bar pct={active.duration ? ((active.duration - active.remaining) / active.duration) * 100 : 0} tall /> : null}
-            <div className="row" style={{ justifyContent: 'center' }}>
-              {phase === 'idle' || !active ? (
-                <>
-                  <button type="button" className="btn primary" onClick={() => start(Number(focusMin) || settings.focus.focus_min, 'Focus')}>
-                    <Icon name="play" /> Start {focusMin} min
+            {active && active.mode !== 'stopwatch' ? (
+              <Bar pct={active.duration ? ((active.duration - active.remaining) / active.duration) * 100 : 0} tall />
+            ) : null}
+            {phase === 'idle' || !active ? (
+              <>
+                <div className="row" style={{ justifyContent: 'center', gap: 4, marginBottom: 10 }}>
+                  <button
+                    type="button"
+                    className={`btn ${mode === 'countdown' ? 'primary' : ''}`}
+                    onClick={() => setMode('countdown')}
+                    aria-pressed={mode === 'countdown'}
+                  >
+                    Timer
                   </button>
-                  <button type="button" className="btn" onClick={() => start(Number(breakMin) || settings.focus.break_min, 'Break')}>
-                    Break {breakMin}
+                  <button
+                    type="button"
+                    className={`btn ${mode === 'stopwatch' ? 'primary' : ''}`}
+                    onClick={() => setMode('stopwatch')}
+                    aria-pressed={mode === 'stopwatch'}
+                  >
+                    Stopwatch
                   </button>
-                  <button type="button" className="btn" onClick={() => setCustomOpen(true)}>
-                    Custom
-                  </button>
-                </>
-              ) : phase === 'running' ? (
-                <>
+                </div>
+                <div className="row" style={{ justifyContent: 'center' }}>
+                  {mode === 'countdown' ? (
+                    <>
+                      <button type="button" className="btn primary" onClick={() => start(Number(focusMin) || settings.focus.focus_min, 'Focus')}>
+                        <Icon name="play" /> Start {focusMin} min
+                      </button>
+                      <button type="button" className="btn" onClick={() => start(Number(breakMin) || settings.focus.break_min, 'Break')}>
+                        Break {breakMin}
+                      </button>
+                      <button type="button" className="btn" onClick={() => setCustomOpen(true)}>
+                        Custom
+                      </button>
+                    </>
+                  ) : (
+                    <button type="button" className="btn primary" onClick={startStopwatch}>
+                      <Icon name="play" /> Start stopwatch
+                    </button>
+                  )}
+                </div>
+                {mode === 'stopwatch' ? (
+                  <small className="muted" style={{ display: 'block', textAlign: 'center', marginTop: 8 }}>
+                    Counts up — stop and save whenever you&apos;re done; the time is logged as a focus session.
+                  </small>
+                ) : null}
+              </>
+            ) : phase === 'running' ? (
+              active.mode === 'stopwatch' ? (
+                <div className="row" style={{ justifyContent: 'center' }}>
                   <button type="button" className="btn" onClick={pause}>
                     <Icon name="pause" /> Pause
                   </button>
-                  <button type="button" className="btn danger-btn" onClick={reset}>
-                    <Icon name="x" /> Cancel
+                  <button type="button" className="btn primary" onClick={finishStopwatch}>
+                    <Icon name="check" /> Stop &amp; save
                   </button>
-                </>
+                  <button type="button" className="btn danger-btn" onClick={() => void discardStopwatch()}>
+                    <Icon name="x" /> Discard
+                  </button>
+                </div>
               ) : (
-                <>
-                  <button type="button" className="btn primary" onClick={resume}>
-                    <Icon name="play" /> Resume
+                <div className="row" style={{ justifyContent: 'center' }}>
+                  <button type="button" className="btn" onClick={pause}>
+                    <Icon name="pause" /> Pause
                   </button>
-                  <button type="button" className="btn danger-btn" onClick={reset}>
+                  <button type="button" className="btn danger-btn" onClick={() => void reset()}>
                     <Icon name="x" /> Cancel
                   </button>
-                </>
-              )}
-            </div>
+                </div>
+              )
+            ) : active.mode === 'stopwatch' ? (
+              <div className="row" style={{ justifyContent: 'center' }}>
+                <button type="button" className="btn primary" onClick={resume}>
+                  <Icon name="play" /> Resume
+                </button>
+                <button type="button" className="btn" onClick={finishStopwatch}>
+                  <Icon name="check" /> Stop &amp; save
+                </button>
+                <button type="button" className="btn danger-btn" onClick={() => void discardStopwatch()}>
+                  <Icon name="x" /> Discard
+                </button>
+              </div>
+            ) : (
+              <div className="row" style={{ justifyContent: 'center' }}>
+                <button type="button" className="btn primary" onClick={resume}>
+                  <Icon name="play" /> Resume
+                </button>
+                <button type="button" className="btn danger-btn" onClick={() => void reset()}>
+                  <Icon name="x" /> Cancel
+                </button>
+              </div>
+            )}
             <div className="row" style={{ marginTop: 10 }}>
               <label className="row tight" style={{ gap: 6 }}>
                 <small>Focus</small>

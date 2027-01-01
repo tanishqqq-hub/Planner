@@ -63,7 +63,7 @@ function dayN(s: Ymd): number {
  * no manual value has been recorded for today (manual always wins).
  */
 export function derivedFromHabit(g: Goal, h: Habit | undefined, now: Ymd = today()): number | null {
-  if (!g.link_habit || !h) return null;
+  if (!g.link_habit || !h || h.id !== g.link_habit) return null;
   const days = Math.max(1, Math.min(365, Math.round((dayN(now) - dayN(g.start_date || now)) / 864e5) + 1));
   const c = consistency(h, days, now);
   return c.pct;
